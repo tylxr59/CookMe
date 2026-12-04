@@ -1,6 +1,13 @@
 # Build output
 /dist/
 /build/
+/cookme
+
+# Local data: recipes, photos, and the database from `go run ./cmd/cookme`
+/data/
+*.db
+*.db-shm
+*.db-wal
 
 # Dependencies and environments
 node_modules/

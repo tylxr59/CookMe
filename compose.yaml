@@ -1,0 +1,12 @@
+services:
+  cookme:
+    image: ghcr.io/tylxr59/cookme:1
+    container_name: cookme
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - cookme-data:/data
+
+volumes:
+  cookme-data:

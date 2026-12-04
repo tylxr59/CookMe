@@ -1,0 +1,12 @@
+{{define "content"}}
+<div id="app">
+    <main class="loading">
+        <noscript><h1>{{.Name}}</h1><p>CookMe needs JavaScript to show your recipes.</p></noscript>
+    </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+{{end}}
+{{define "scripts"}}
+<script type="application/json" id="boot">{{.Boot}}</script>
+<script type="module" src="static/app.js?v={{.Version}}"></script>
+{{end}}

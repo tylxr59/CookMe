@@ -1,0 +1,216 @@
+{{define "title"}}Settings · {{.Name}}{{end}}
+{{define "content"}}
+<main class="page">
+    <header class="page-head left">
+        <a class="back-link" href="./">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+            {{.Name}}
+        </a>
+        <h1>Settings</h1>
+        {{- with .Me}}
+        <p class="summary">Signed in as <strong>{{.Username}}</strong>{{if .Admin}} · admin{{end}}</p>
+        {{- end}}
+    </header>
+    {{- with .Notice}}
+    <p class="notice" role="status">{{.}}</p>
+    {{- end}}
+
+    {{- if .CanManage}}
+    <section class="panel" id="site">
+        <h2>Cookbook</h2>
+        {{- with index .Errors "site"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+        <form method="post" action="settings#site" class="stack">
+            <input type="hidden" name="action" value="site">
+            <label class="field">
+                <span>Name</span>
+                <input name="name" value="{{.Name}}" maxlength="60" required autocomplete="off">
+            </label>
+            <fieldset class="step-fields">
+                <legend class="field-label">Theme</legend>
+                <div class="theme-select">
+                    {{- range .Themes}}
+                    <label>
+                        <input type="radio" name="theme" value="{{.ID}}"{{if eq .ID $.Theme}} checked{{end}}>
+                        <span class="swatch-dots" aria-hidden="true"><span class="dot-{{.ID}}-a"></span><span class="dot-{{.ID}}-b"></span><span class="dot-{{.ID}}-c"></span></span>
+                        {{.Name}}
+                    </label>
+                    {{- end}}
+                </div>
+                <small class="help">The whole cookbook uses this theme. Light or dark follows each device's setting.</small>
+            </fieldset>
+            <div><button class="btn" type="submit">Save</button></div>
+        </form>
+    </section>
+    {{- end}}
+
+    {{- if and .Protected .Admin}}
+    <section class="panel" id="access">
+        <h2>Who can see recipes</h2>
+        <form method="post" action="settings#access" class="stack">
+            <input type="hidden" name="action" value="access">
+            <label class="choice">
+                <input type="radio" name="access" value="public"{{if not .Private}} checked{{end}}>
+                <span><strong>Anyone can browse</strong><small>Anyone with the link can read recipes. People sign in to add or change them.</small></span>
+            </label>
+            <label class="choice">
+                <input type="radio" name="access" value="private"{{if .Private}} checked{{end}}>
+                <span><strong>Only people with an account</strong><small>Everyone signs in to see anything.</small></span>
+            </label>
+            <div><button class="btn" type="submit">Save</button></div>
+        </form>
+    </section>
+    {{- end}}
+
+    {{- if .CanManage}}
+    <section class="panel" id="getme">
+        <h2>getme {{if .GetmeURL}}<span class="pill on">Connected</span>{{else}}<span class="pill">Off</span>{{end}}</h2>
+        <p class="help"><a href="https://github.com/tylxr59/getme" target="_blank" rel="noreferrer">getme</a> is a shared shopping list. When it's connected, each recipe has an <strong>Add to getme</strong> button for its ingredients{{if .Protected}}, for people who are signed in{{end}}.</p>
+        {{- with index .Errors "getme"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+        {{- if .GetmeURL}}
+        <p class="connected">Sending to <strong>{{.GetmeURL}}</strong>{{with .GetmeTokenHint}} with the token ending in <code>{{.}}</code>{{end}}.</p>
+        {{- end}}
+        <form method="post" action="settings#getme" class="stack">
+            <input type="hidden" name="action" value="getme">
+            <label class="field">
+                <span>getme address</span>
+                <input name="getme_url" value="{{.GetmeURL}}" type="url" placeholder="https://list.example.com" autocomplete="off" required>
+            </label>
+            <label class="field">
+                <span>API token</span>
+                <input name="getme_token" type="password" placeholder="{{if .GetmeTokenHint}}Leave blank to keep the saved token{{else}}getme_…{{end}}" autocomplete="off" spellcheck="false">
+                <small>Needed if your getme list has sign-in on. Create one in getme under Settings → API tokens.</small>
+            </label>
+            <div class="btn-row">
+                <button class="btn" type="submit">{{if .GetmeURL}}Save and test{{else}}Connect{{end}}</button>
+            </div>
+        </form>
+        {{- if .GetmeURL}}
+        <form method="post" action="settings#getme" data-confirm="Disconnect getme? The Add to getme button will go away.">
+            <input type="hidden" name="action" value="getme_off">
+            <button class="btn danger small" type="submit">Disconnect</button>
+        </form>
+        {{- end}}
+    </section>
+    {{- end}}
+
+    {{- if not .Protected}}
+    <section class="panel" id="signin">
+        <h2>Sign-in <span class="pill">Off</span></h2>
+        <p class="help">Right now anyone with the link can see and change your recipes. Turn on sign-in to give each person their own account. You'll be the admin.</p>
+        {{- with index .Errors "signin"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+        <form method="post" action="settings#signin" class="stack">
+            <input type="hidden" name="action" value="signin_on">
+            <label class="choice">
+                <input type="radio" name="access" value="public" checked>
+                <span><strong>Anyone can still browse</strong><small>Signing in is only needed to add or change recipes.</small></span>
+            </label>
+            <label class="choice">
+                <input type="radio" name="access" value="private">
+                <span><strong>Only people with an account</strong><small>Everyone signs in to see anything.</small></span>
+            </label>
+            <label class="field"><span>Your username</span><input name="username" maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+            <label class="field"><span>Password</span><input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+            <label class="field"><span>Confirm password</span><input type="password" name="confirm" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+            <div><button class="btn primary" type="submit">Turn on sign-in</button></div>
+        </form>
+    </section>
+    {{- else}}
+
+    <section class="panel" id="password">
+        <h2>Your password</h2>
+        <p class="help">Changing it signs you out of your other browsers.</p>
+        {{- with index .Errors "password"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+        <form method="post" action="settings#password" class="stack">
+            <input type="hidden" name="action" value="password_change">
+            <input type="hidden" name="username" value="{{.Me.Username}}" autocomplete="username">
+            <label class="field"><span>Current password</span><input type="password" name="current" autocomplete="current-password" required></label>
+            <label class="field"><span>New password</span><input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+            <label class="field"><span>Confirm new password</span><input type="password" name="confirm" autocomplete="new-password" minlength="8" maxlength="72" required></label>
+            <div><button class="btn" type="submit">Change password</button></div>
+        </form>
+    </section>
+
+    {{- if .Admin}}
+    <section class="panel" id="people">
+        <h2>People</h2>
+        <p class="help">Everyone here can add and edit recipes. Admins can also add people, reset passwords, and change the cookbook's settings.</p>
+        {{- with index .Errors "people"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+        {{- with .NewPassword}}
+        <div class="secret-callout" role="status">
+            <p><strong>{{if .Added}}Added {{.Username}}.{{else}}New password for {{.Username}}.{{end}}</strong> Send them this temporary password. They can change it in Settings after signing in. It won't be shown again.</p>
+            <div class="token"><code id="newPassword">{{.Password}}</code><button class="btn" type="button" data-copy="newPassword">Copy</button></div>
+        </div>
+        {{- end}}
+        <ul class="row-list">
+            {{- range .Users}}
+            <li>
+                <div class="row-meta">
+                    <strong>{{.Username}}{{if .Admin}} <span class="pill on">Admin</span>{{end}}{{if eq .ID $.Me.ID}} <span class="pill">You</span>{{end}}</strong>
+                    <small>Joined {{date .CreatedAt}}</small>
+                </div>
+                <details class="row-menu">
+                    <summary class="btn small">Manage</summary>
+                    <div class="row-actions">
+                        <form method="post" action="settings#people" data-confirm="Give {{.Username}} a new temporary password? They'll be signed out everywhere.">
+                            <input type="hidden" name="action" value="user_reset">
+                            <input type="hidden" name="id" value="{{.ID}}">
+                            <button class="btn small" type="submit">Reset password</button>
+                        </form>
+                        {{- if ne .ID $.Me.ID}}
+                        <form method="post" action="settings#people">
+                            <input type="hidden" name="action" value="user_admin">
+                            <input type="hidden" name="id" value="{{.ID}}">
+                            {{- if not .Admin}}<input type="hidden" name="admin" value="on">{{end}}
+                            <button class="btn small" type="submit">{{if .Admin}}Remove admin{{else}}Make admin{{end}}</button>
+                        </form>
+                        <form method="post" action="settings#people" data-confirm="Remove {{.Username}}? They'll be signed out.">
+                            <input type="hidden" name="action" value="user_remove">
+                            <input type="hidden" name="id" value="{{.ID}}">
+                            <button class="btn danger small" type="submit">Remove</button>
+                        </form>
+                        {{- end}}
+                    </div>
+                </details>
+            </li>
+            {{- end}}
+        </ul>
+        <form method="post" action="settings#people" class="stack">
+            <input type="hidden" name="action" value="user_add">
+            <div class="inline-form">
+                <label class="field">
+                    <span>Add a person</span>
+                    <input name="username" maxlength="32" placeholder="Username" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+                </label>
+                <button class="btn" type="submit">Add</button>
+            </div>
+            <label class="check"><input type="checkbox" name="admin"> Make them an admin</label>
+        </form>
+    </section>
+
+    <section class="panel" id="signin">
+        <h2>Sign-in <span class="pill on">On</span></h2>
+        <details class="danger-zone"{{if index .Errors "signin_off"}} open{{end}}>
+            <summary>Turn off sign-in</summary>
+            <p class="help">This deletes every account. Anyone with the link will be able to see and change your recipes. Your recipes aren't affected.</p>
+            {{- with index .Errors "signin_off"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+            <form method="post" action="settings#signin" class="inline-form">
+                <input type="hidden" name="action" value="signin_off">
+                <input type="hidden" name="username" value="{{.Me.Username}}" autocomplete="username">
+                <label class="field"><span>Your password</span><input type="password" name="current" autocomplete="current-password" required></label>
+                <button class="btn danger" type="submit">Turn off</button>
+            </form>
+        </details>
+    </section>
+    {{- end}}
+
+    <form method="post" action="logout" class="signout">
+        <button class="btn wide" type="submit">Sign out</button>
+    </form>
+    {{- end}}
+
+    <p class="hint">CookMe {{.Version}} · {{.RecipeCount}} recipe{{if ne .RecipeCount 1}}s{{end}} · <a href="https://github.com/tylxr59/CookMe" target="_blank" rel="noreferrer">Help and source</a></p>
+</main>
+{{end}}
+{{define "scripts"}}
+<script src="static/pages.js?v={{.Version}}"></script>
+{{end}}

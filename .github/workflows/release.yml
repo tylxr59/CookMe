@@ -3,42 +3,83 @@ name: Release
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: Existing v* tag to build and publish
-        required: true
-        type: string
 
 permissions:
-  contents: write
-
-concurrency:
-  group: release-${{ inputs.release_tag || github.ref_name }}
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
-    env:
-      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
-    steps:
-      - name: Check out tagged source
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ env.RELEASE_TAG }}
+  test:
+    uses: ./.github/workflows/ci.yml
 
-      # TODO: check the tag against the project's version file, run tests, and build.
-      - name: Build
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          # Image names must be lowercase; the repository is CookMe.
+          images: ghcr.io/${{ github.repository_owner }}/cookme
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          push: true
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Build binaries
         run: |
+          version="${GITHUB_REF_NAME#v}"
           mkdir -p dist
-          echo "Replace this step with the project's build" > dist/README.txt
+          for target in linux/amd64 linux/arm64 linux/arm darwin/arm64 windows/amd64; do
+            os="${target%/*}"; arch="${target#*/}"; ext=""
+            [ "$os" = windows ] && ext=".exe"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w -X main.version=${version}" \
+              -o "dist/cookme-${version}-${os}-${arch}${ext}" ./cmd/cookme
+          done
+          (cd dist && sha256sum * > SHA256SUMS)
 
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$RELEASE_TAG" dist/* \
-            --title "${GITHUB_REPOSITORY#*/} ${RELEASE_TAG#v}" \
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "CookMe ${GITHUB_REF_NAME#v}" \
             --verify-tag \
             --generate-notes

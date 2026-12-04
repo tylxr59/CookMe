@@ -1,0 +1,109 @@
+{{define "title"}}Set up CookMe{{end}}
+{{define "content"}}
+<main class="page narrow">
+    <header class="page-head">
+        <img class="page-logo" src="static/favicon.svg?v={{.Version}}" alt="" width="64" height="64">
+        {{- if .Done}}
+        <h1>You're all set</h1>
+        <p class="summary">{{.Name}} is ready to cook from.</p>
+        {{- else}}
+        <h1>Welcome to CookMe</h1>
+        <p class="summary">Three quick questions and your cookbook is ready.</p>
+        {{- end}}
+    </header>
+
+    {{- if .Done}}
+    <section class="panel">
+        {{- if eq .Access "open"}}
+        <p class="help">Anyone with the link can browse and edit your recipes. You can turn on sign-in any time in Settings.</p>
+        {{- else}}
+        <p class="help">This browser stays signed in. Add the people who cook with you in Settings.{{if eq .Access "public"}} Anyone with the link can browse your recipes.{{end}}</p>
+        {{- end}}
+        {{- with .GetmeList}}
+        <p class="help">Connected to your getme list “{{.}}”. Each recipe has an <strong>Add to getme</strong> button.</p>
+        {{- end}}
+        {{- if .Existing}}
+        <p class="help">Found {{.Existing}} recipe{{if ne .Existing 1}}s{{end}} in your data folder.</p>
+        {{- else}}
+        <p class="help">Add a recipe by importing it from a website, or copy Markdown recipe files into the <code>recipes</code> folder in CookMe's data directory.</p>
+        {{- end}}
+        <a class="btn primary wide" href="./">Open your cookbook</a>
+    </section>
+    {{- else}}
+    <form class="panel wizard" method="post" action="setup" data-start="{{.Step}}" novalidate>
+        <ol class="steps" aria-hidden="true">
+            <li data-step="1">Name</li>
+            <li data-step="2">Access</li>
+            <li data-step="3">getme</li>
+        </ol>
+        {{- with .Error}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+
+        <fieldset class="step-fields" data-step="1">
+            <legend>What's your cookbook called?</legend>
+            <label class="field">
+                <span>Cookbook name</span>
+                <input name="name" value="{{.Name}}" maxlength="60" required autocomplete="off" autocapitalize="words">
+            </label>
+            <p class="help">It's the big title on the front page, like “Our kitchen” or “Grandma's recipes”.</p>
+            {{- if .Existing}}
+            <p class="help">Found {{.Existing}} recipe{{if ne .Existing 1}}s{{end}} in your data folder. They'll be in your cookbook.</p>
+            {{- end}}
+        </fieldset>
+
+        <fieldset class="step-fields" data-step="2">
+            <legend>Who can see your recipes?</legend>
+            <label class="choice">
+                <input type="radio" name="access" value="public"{{if eq .Access "public"}} checked{{end}}>
+                <span><strong>Anyone can browse</strong><small>Anyone with the link can read recipes. People sign in to add or change them.</small></span>
+            </label>
+            <label class="choice">
+                <input type="radio" name="access" value="private"{{if eq .Access "private"}} checked{{end}}>
+                <span><strong>Only people with an account</strong><small>Everyone signs in to see anything. Good if CookMe can be reached from the internet and your recipes are private.</small></span>
+            </label>
+            <div class="reveal" data-when="account">
+                <p class="help">Create your account. You'll be the admin, and you can add everyone else in Settings.</p>
+                <label class="field">
+                    <span>Username</span>
+                    <input name="username" value="{{.Username}}" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,31}" autocomplete="username" autocapitalize="none" spellcheck="false">
+                </label>
+                <label class="field">
+                    <span>Password</span>
+                    <input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="72">
+                </label>
+                <label class="field">
+                    <span>Confirm password</span>
+                    <input type="password" name="confirm" autocomplete="new-password" minlength="8" maxlength="72">
+                </label>
+            </div>
+            <label class="choice">
+                <input type="radio" name="access" value="open"{{if eq .Access "open"}} checked{{end}}>
+                <span><strong>Anyone, no accounts</strong><small>Anyone with the link can browse and edit. Best kept to your home network. You can turn on sign-in later.</small></span>
+            </label>
+        </fieldset>
+
+        <fieldset class="step-fields" data-step="3">
+            <legend>Connect getme? <span class="pill">Optional</span></legend>
+            <p class="help"><a href="https://github.com/tylxr59/getme" target="_blank" rel="noreferrer">getme</a> is a shared shopping list. Connect it and each recipe gets an <strong>Add to getme</strong> button for its ingredients. Skip this if you don't use it.</p>
+            <label class="field">
+                <span>getme address</span>
+                <input name="getme_url" value="{{.GetmeURL}}" type="url" placeholder="https://list.example.com" autocomplete="off">
+            </label>
+            <label class="field">
+                <span>API token</span>
+                <input name="getme_token" type="password" placeholder="getme_…" autocomplete="off" spellcheck="false">
+                <small>Needed if your getme list has sign-in on. Create one in getme under Settings → API tokens.</small>
+            </label>
+        </fieldset>
+
+        <div class="wizard-nav">
+            <button class="btn" type="button" data-back>Back</button>
+            <button class="btn primary" type="button" data-next>Next</button>
+            <button class="btn primary" type="submit" data-finish>Finish setup</button>
+        </div>
+    </form>
+    {{- end}}
+</main>
+{{end}}
+{{define "scripts"}}
+<script src="static/pages.js?v={{.Version}}"></script>
+{{end}}

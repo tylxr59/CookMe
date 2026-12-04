@@ -1,0 +1,89 @@
+# CookMe architecture
+
+CookMe is one Go binary. The web assets are compiled in, so it needs nothing
+but a data directory.
+
+## Server
+
+- `cmd/cookme`: entry point and command-line tools (`serve`, `users`,
+  `reset-password`, `healthcheck`, `version`). Reads `COOKME_ADDR` and
+  `COOKME_DATA_DIR`. Everything else is configured in the browser. Started as
+  root, it switches to the data directory's owner (or `PUID`/`PGID`) first.
+- `internal/recipes`: the Markdown files.
+  - `recipe.go`: parsing and writing the format in [recipes.md](recipes.md).
+    Unknown frontmatter keys and sections survive a save.
+  - `store.go`: the `recipes` and `images` folders. Reads are cached by file
+    modification time, so hand edits show up at once. Writes are atomic (temp
+    file and rename). Each recipe has a `version`, a hash of its file, so a
+    save over someone else's change is refused with `409 conflict`.
+- `internal/store`: SQLite through the pure-Go `modernc.org/sqlite` driver for
+  settings, accounts, and sessions. Recipes are never stored here.
+- `internal/importer`: reads schema.org `Recipe` JSON-LD from a web page and
+  downloads its photo.
+- `internal/getme`: a client for getme 3's API. It sends ingredients through
+  `POST /api/list/operations` with operation IDs, so a retried batch never
+  adds an item twice.
+- `internal/server`: HTTP handlers.
+  - `auth.go`: who's asking, what they may do, cross-site checks, sign-in,
+    and the lockout after repeated failed sign-ins.
+  - `api.go`: the JSON API the browser uses.
+  - `pages.go`: the cookbook page, the setup wizard, and settings.
+- `web/`: templates and static assets, embedded with `go:embed`.
+
+### Access
+
+| Mode | `users` | `private` setting | Browse | Edit |
+| --- | --- | --- | --- | --- |
+| Open | none | - | anyone | anyone |
+| Public | at least one | unset | anyone | signed in |
+| Private | at least one | `1` | signed in | signed in |
+
+Settings for the whole cookbook (name, theme, access, getme) need an
+admin, or anyone on an open cookbook. Unsafe requests must come from
+CookMe's own pages, checked with `Sec-Fetch-Site`, then `Origin`, then
+`Referer`.
+
+### JSON API
+
+The browser's API, all under `/api`. Errors are
+`{"error": {"code", "message"}}`, the same shape as getme.
+
+| Method | Path | Does |
+| --- | --- | --- |
+| `GET` | `/api/recipes` | Every recipe |
+| `POST` | `/api/recipes` | Add a recipe; `image_url` downloads a photo |
+| `GET` | `/api/recipes/{slug}` | One recipe |
+| `PUT` | `/api/recipes/{slug}` | Replace a recipe; send its `version` |
+| `DELETE` | `/api/recipes/{slug}?version=` | Delete a recipe and its unused photo |
+| `PUT` | `/api/recipes/{slug}/image` | Upload a photo (the request body) |
+| `DELETE` | `/api/recipes/{slug}/image` | Remove the photo |
+| `POST` | `/api/import` | `{"url"}` → a draft recipe and `image_url` |
+| `POST` | `/api/getme` | `{"items": [...]}` → adds them to getme |
+| `GET` | `/healthz` | `{"status":"ok","version":"..."}`; no auth |
+
+Photos are served from `/images/{file}`, a recipe's Markdown from
+`/recipes/{slug}.md`, and custom spinner sounds from `/sounds/{file}`, all
+with the same access as browsing.
+
+## Browser
+
+The cookbook is one page whose view follows the query string: the gallery at
+`./`, a recipe at `?recipe=slug`, the editor at `?edit=slug` or `?new`. That
+keeps links from the original PHP version working and keeps every URL
+relative, so a reverse-proxy subpath works. Recipes are embedded in the page
+as a JSON data block, so it renders without waiting on the API under a strict
+`script-src 'self'` CSP.
+
+- `web/static/theme.js`: applies the cookbook's palette (from Settings) and
+  the device's light or dark setting before the page paints. Loaded in
+  `<head>` on every page.
+- `web/static/app.js`: routing, the gallery, recipe pages, the editor, and
+  the getme dialog.
+- `web/static/lucky.js` and `sounds.js`: the lucky spinner and its sounds,
+  synthesized with Web Audio unless `data/sounds` has files.
+- `web/static/util.js`: escaping, the small Markdown renderer, API calls, and
+  the editor's text format. Tested in `tests/web.test.js`.
+- `web/static/pages.js`: the setup wizard steps and settings confirmations.
+
+Per-browser state, like checked-off ingredients and steps, and
+where you'd scrolled to in a recipe, is kept in `localStorage`.
