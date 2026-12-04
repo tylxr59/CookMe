@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>cookme</Name>
-  <Repository>ghcr.io/tylxr59/cookme:1</Repository>
+  <Repository>ghcr.io/tylxr59/cookme:latest</Repository>
   <Registry>https://github.com/tylxr59/CookMe/pkgs/container/cookme</Registry>
   <Network>bridge</Network>
   <Privileged>false</Privileged>

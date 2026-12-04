@@ -49,7 +49,7 @@ them a fast, good-looking home on every screen in the kitchen.
 ```bash
 docker run -d --name cookme --restart unless-stopped \
   -p 8080:8080 -v cookme-data:/data \
-  ghcr.io/tylxr59/cookme:1
+  ghcr.io/tylxr59/cookme:latest
 ```
 
 Open `http://your-server:8080` and the setup wizard walks you through the rest:
@@ -64,7 +64,7 @@ Or with Docker Compose, using the [`compose.yaml`](compose.yaml) in this repo:
 ```yaml
 services:
   cookme:
-    image: ghcr.io/tylxr59/cookme:1
+    image: ghcr.io/tylxr59/cookme:latest
     container_name: cookme
     restart: unless-stopped
     ports:
@@ -76,8 +76,9 @@ volumes:
   cookme-data:
 ```
 
-Images are published for `amd64`, `arm64`, and `arm/v7`. The `1` tag follows
-the latest 1.x release. Pin a version like `1.0.0` if you prefer.
+Images are published for `amd64`, `arm64`, and `arm/v7`. The `latest` tag
+follows every release. To stay on a version, use a tag like `1`, `1.0`, or
+`1.0.1` instead.
 
 ### Configuration
 

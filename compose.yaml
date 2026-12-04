@@ -1,6 +1,6 @@
 services:
   cookme:
-    image: ghcr.io/tylxr59/cookme:1
+    image: ghcr.io/tylxr59/cookme:latest
     container_name: cookme
     restart: unless-stopped
     ports:
