@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Builds on the host's architecture and cross-compiles, so multi-arch
 # images build fast without emulation.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
