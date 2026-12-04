@@ -1,0 +1,55 @@
+// Tests for the browser helpers that don't need a DOM.
+// Run with: node --test tests/web.test.js
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  escapeHtml, formatTime, groupsToText, imageSrc, inline, prose, recipeUrl, textToGroups
+} from "../web/static/util.js";
+
+test("escapeHtml escapes markup", () => {
+  assert.equal(escapeHtml(`<a href="x">'&'</a>`), "&lt;a href=&quot;x&quot;&gt;&#039;&amp;&#039;&lt;/a&gt;");
+  assert.equal(escapeHtml(null), "");
+});
+
+test("inline renders bold, italics, and safe links only", () => {
+  assert.equal(inline("**Hot** pan, *gently*"), "<strong>Hot</strong> pan, <em>gently</em>");
+  assert.equal(inline("[site](https://example.com)"), '<a href="https://example.com" target="_blank" rel="noreferrer">site</a>');
+  assert.equal(inline("[x](javascript:alert(1))"), "[x](javascript:alert(1))");
+  assert.equal(inline("<img src=x onerror=alert(1)>"), "&lt;img src=x onerror=alert(1)&gt;");
+  assert.equal(inline("2 * 3 * 4"), "2 * 3 * 4");
+});
+
+test("prose makes paragraphs and lists", () => {
+  assert.equal(prose("One\ntwo\n\n- a\n- b"), "<p>One<br>two</p><ul><li>a</li><li>b</li></ul>");
+  assert.equal(prose(""), "");
+});
+
+test("imageSrc points at the images folder or a web address", () => {
+  assert.equal(imageSrc("images/a b.jpg"), "images/a%20b.jpg");
+  assert.equal(imageSrc("https://example.com/x.jpg"), "https://example.com/x.jpg");
+  assert.equal(imageSrc("images/../cookme.db"), "images/..%2Fcookme.db");
+  assert.equal(imageSrc(""), "");
+});
+
+test("recipeUrl keeps old ?recipe= links working", () => {
+  assert.equal(recipeUrl({ slug: "tyler-s-focaccia" }), "?recipe=tyler-s-focaccia");
+});
+
+test("formatTime", () => {
+  assert.equal(formatTime(0), "–");
+  assert.equal(formatTime(45), "45m");
+  assert.equal(formatTime(60), "1h");
+  assert.equal(formatTime(525), "8h 45m");
+});
+
+test("editor text round-trips through groups", () => {
+  const groups = [
+    { heading: "", items: ["2 cups flour", "1 tsp salt"] },
+    { heading: "Sauce", items: ["1 cup cream"] }
+  ];
+  const text = groupsToText(groups);
+  assert.equal(text, "2 cups flour\n1 tsp salt\n# Sauce\n1 cup cream");
+  assert.deepEqual(textToGroups(text), groups);
+  assert.deepEqual(textToGroups("1. Mix\n\n2) Bake\n- Serve\n• Eat"), [{ heading: "", items: ["Mix", "Bake", "Serve", "Eat"] }]);
+  assert.equal(groupsToText([{ heading: "", items: ["Line one\nline two"] }]), "Line one line two");
+});

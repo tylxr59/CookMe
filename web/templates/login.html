@@ -1,0 +1,26 @@
+{{define "title"}}Sign in · {{.Name}}{{end}}
+{{define "content"}}
+<main class="page narrow">
+    <header class="page-head">
+        <img class="page-logo" src="static/favicon.svg?v={{.Version}}" alt="" width="64" height="64">
+        <h1>{{.Name}}</h1>
+        <p class="summary">{{if .Private}}Sign in to see the recipes.{{else}}Sign in to add and edit recipes.{{end}}</p>
+    </header>
+    <form class="panel" method="post" action="login">
+        {{with .Error}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+        <label class="field">
+            <span>Username</span>
+            <input name="username" value="{{.Username}}" autocomplete="username" autocapitalize="none" spellcheck="false" {{if not .Username}}autofocus {{end}}required>
+        </label>
+        <label class="field">
+            <span>Password</span>
+            <input type="password" name="password" autocomplete="current-password" {{if .Username}}autofocus {{end}}required>
+        </label>
+        <button class="btn primary wide" type="submit">Sign in</button>
+    </form>
+    {{- if not .Private}}
+    <p class="hint"><a href="./">Browse recipes without signing in</a></p>
+    {{- end}}
+    <p class="hint">Forgot your password? Ask an admin to reset it, or on the server run <code>docker exec cookme cookme reset-password &lt;username&gt;</code>.</p>
+</main>
+{{end}}

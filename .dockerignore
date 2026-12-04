@@ -1,0 +1,11 @@
+.git
+.github
+assets
+docs
+tests
+data
+dist
+*.db*
+*.md
+!README.md
+unraid

@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>cookme</Name>
+  <Repository>ghcr.io/tylxr59/cookme:1</Repository>
+  <Registry>https://github.com/tylxr59/CookMe/pkgs/container/cookme</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/tylxr59/CookMe/issues</Support>
+  <Project>https://github.com/tylxr59/CookMe</Project>
+  <Overview>A self-hosted cookbook that keeps every recipe as a Markdown file. Import recipes from websites, cook with step check-offs, send ingredients to a getme shopping list, and choose who can see and edit. Open the WebUI after starting to run the setup wizard.</Overview>
+  <Category>Productivity: Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/tylxr59/CookMe/main/unraid/cookme.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/tylxr59/CookMe/main/web/static/icon.png</Icon>
+  <ExtraParams/>
+  <PostArgs/>
+  <Config Name="WebUI port" Target="8080" Default="8080" Mode="tcp" Description="Port to open CookMe on." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/cookme" Mode="rw" Description="Holds your recipes (recipes/*.md), their photos (images/), and cookme.db with accounts and settings." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/cookme</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User to run as. 99 is Unraid's nobody." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group to run as. 100 is Unraid's users." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+</Container>

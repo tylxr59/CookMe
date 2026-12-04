@@ -1,0 +1,21 @@
+{{define "base"}}<!DOCTYPE html>
+<html lang="en" data-default-theme="{{.Theme}}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#f6f0e8">
+    <meta name="referrer" content="same-origin">
+    <meta name="color-scheme" content="light dark">
+    <title>{{block "title" .}}{{.Name}}{{end}}</title>
+    <link rel="icon" href="static/favicon.svg?v={{.Version}}" type="image/svg+xml">
+    <link rel="icon" href="static/icon.png?v={{.Version}}" type="image/png" sizes="256x256">
+    <link rel="apple-touch-icon" href="static/icon.png?v={{.Version}}">
+    <script src="static/theme.js?v={{.Version}}"></script>
+    <link rel="stylesheet" href="static/styles.css?v={{.Version}}">
+</head>
+<body>
+{{template "content" .}}
+{{block "scripts" .}}{{end}}
+</body>
+</html>
+{{end}}
