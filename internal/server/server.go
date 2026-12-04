@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -101,7 +100,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /settings", s.page(account, s.settingsSubmit))
 
 	mux.HandleFunc("GET /images/{name}", s.page(view, s.serveImage))
-	mux.HandleFunc("GET /sounds/{name}", s.page(view, s.serveSound))
 	mux.HandleFunc("GET /recipes/{file}", s.page(view, s.serveMarkdown))
 
 	mux.HandleFunc("GET /api/recipes", s.api(view, s.listRecipes))
@@ -126,7 +124,7 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("X-Frame-Options", "DENY")
 		// Photos may be linked from other sites in hand-written recipes.
-		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
 		next.ServeHTTP(w, r)
 	})
 }
@@ -289,40 +287,6 @@ func clientIP(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return host
-}
-
-// sounds lists the lucky-spinner sounds people can supply in data/sounds.
-var sounds = []string{"start", "tick", "done"}
-
-var soundTypes = map[string]string{".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".wav": "audio/wav", ".m4a": "audio/mp4"}
-
-// customSounds maps each sound to its file name in data/sounds, if present.
-func (s *Server) customSounds() map[string]string {
-	out := map[string]string{}
-	for _, name := range sounds {
-		for ext := range soundTypes {
-			if info, err := os.Stat(filepath.Join(s.DataDir, "sounds", name+ext)); err == nil && info.Mode().IsRegular() {
-				out[name] = name + ext
-			}
-		}
-	}
-	return out
-}
-
-func (s *Server) serveSound(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	ext := strings.ToLower(filepath.Ext(name))
-	base := strings.TrimSuffix(name, filepath.Ext(name))
-	known := false
-	for _, n := range sounds {
-		known = known || n == base
-	}
-	if !known || soundTypes[ext] == "" {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", soundTypes[ext])
-	s.serveFile(w, r, filepath.Join(s.DataDir, "sounds"), name)
 }
 
 func (s *Server) serveImage(w http.ResponseWriter, r *http.Request) {

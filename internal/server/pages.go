@@ -34,7 +34,6 @@ func (s *Server) appPage(w http.ResponseWriter, r *http.Request) {
 		"private":   info.private,
 		"canEdit":   info.canEdit(),
 		"getme":     info.canEdit() && info.getmeURL != "",
-		"sounds":    s.customSounds(),
 		"recipes":   list,
 		"version":   s.Version,
 	}
@@ -163,15 +162,19 @@ func (s *Server) setupSubmit(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-var notices = map[string]string{
-	"site":         "Saved.",
-	"access":       "Saved who can see your recipes.",
-	"getme_off":    "Disconnected from getme.",
-	"signin_on":    "Sign-in is on, and you're the admin. Add the people who cook with you below.",
-	"signin_off":   "Sign-in is off. Anyone with the link can see and change your recipes.",
-	"password_new": "Password changed. Your other signed-in browsers were signed out.",
-	"user_removed": "Removed. They've been signed out.",
-	"user_admin":   "Admin access updated.",
+// notice is a confirmation shown in the settings section it's about, so it's
+// in view wherever the page lands after saving.
+type notice struct{ Section, Text string }
+
+var notices = map[string]notice{
+	"site":         {"site", "Saved."},
+	"access":       {"access", "Saved who can see your recipes."},
+	"getme_off":    {"getme", "Disconnected from getme."},
+	"signin_on":    {"people", "Sign-in is on, and you're the admin. Add the people who cook with you here."},
+	"signin_off":   {"signin", "Sign-in is off. Anyone with the link can see and change your recipes."},
+	"password_new": {"password", "Password changed. Your other signed-in browsers were signed out."},
+	"user_removed": {"people", "Removed. They've been signed out."},
+	"user_admin":   {"people", "Admin access updated."},
 }
 
 func (s *Server) settingsData(r *http.Request) (map[string]any, error) {
@@ -217,7 +220,7 @@ func (s *Server) settingsSubmit(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	data["Notice"] = ""
+	data["Notice"] = notice{}
 	fail := func(section, message string) {
 		data["Errors"].(map[string]string)[section] = message
 		s.render(w, r, "settings", http.StatusUnprocessableEntity, data)
@@ -324,7 +327,7 @@ func (s *Server) settingsSubmit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if set(store.SettingGetmeURL, url) && set(store.SettingGetmeToken, token) {
-			rerender("Notice", "Connected to your getme list “"+result.List+"”. Recipes now have an Add to getme button.")
+			rerender("Notice", notice{"getme", "Connected to your getme list “" + result.List + "”. Recipes now have an Add to getme button."})
 		}
 		return
 	case "getme_off":
@@ -363,7 +366,7 @@ func (s *Server) settingsSubmit(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
-		redirect(w, "settings?saved=signin_on")
+		redirect(w, "settings?saved=signin_on#people")
 		return
 	}
 
@@ -392,7 +395,7 @@ func (s *Server) settingsSubmit(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, err)
 			return
 		}
-		redirect(w, "settings?saved=password_new")
+		redirect(w, "settings?saved=password_new#password")
 	case "user_add", "user_reset", "user_admin", "user_remove", "signin_off":
 		if !me.Admin {
 			forbidden()
@@ -474,6 +477,6 @@ func (s *Server) adminAction(w http.ResponseWriter, r *http.Request, action stri
 			return
 		}
 		clearSession(w, r)
-		redirect(w, "settings?saved=signin_off")
+		redirect(w, "settings?saved=signin_off#signin")
 	}
 }

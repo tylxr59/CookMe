@@ -276,7 +276,7 @@ func TestRecipeAPI(t *testing.T) {
 	h.status(h.client, "PUT", "/api/recipes/tomato-soup/image", "<svg onload=alert(1)>", 422)
 	h.status(h.client, "DELETE", "/api/recipes/tomato-soup/image", "", 200)
 
-	for _, path := range []string{"/images/..%2fsecret.txt", "/images/%2e%2e%2fcookme.db", "/sounds/..%2fsecret.txt", "/recipes/..%2fsecret.txt"} {
+	for _, path := range []string{"/images/..%2fsecret.txt", "/images/%2e%2e%2fcookme.db", "/recipes/..%2fsecret.txt"} {
 		if resp, _ := h.do("GET", path, ""); resp.StatusCode != 404 {
 			t.Errorf("%s: %d", path, resp.StatusCode)
 		}

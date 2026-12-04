@@ -129,7 +129,6 @@ Everything lives in the data folder (`/data` in the container):
 data/
 ├── recipes/          one Markdown file per recipe, like marry-me-chicken.md
 ├── images/           recipe photos, referenced from each recipe's frontmatter
-├── sounds/           optional: start, tick, and done audio for the lucky spinner
 └── cookme.db         accounts, sessions, and settings (not your recipes)
 ```
 
@@ -173,10 +172,6 @@ CookMe sees new and changed files right away. If you used the original PHP
 version of this cookbook, its files work as they are, and old
 `?recipe=<name>` links still open the right recipe.
 
-**Spinner sounds.** The lucky spinner makes its own sounds. To use your own,
-put `start`, `tick`, and `done` files (`.mp3`, `.ogg`, `.wav`, or `.m4a`) in
-`data/sounds`.
-
 ## 👥 Who can see and edit
 
 You pick one of three modes in the setup wizard and can change it later in
@@ -208,7 +203,9 @@ docker exec cookme cookme reset-password <username> # prints a temporary passwor
 [getme](https://github.com/tylxr59/getme) is a self-hosted shared shopping
 list. Connect it in the setup wizard or **Settings → getme**:
 
-1. Enter getme's address, like `https://list.example.com`.
+1. Enter getme's address, like `https://list.example.com`. If getme runs on
+   the same Docker host, put both containers on one Docker network and use
+   getme's container name instead, like `http://getme:8080`.
 2. If your getme list has sign-in on, create a token in getme under
    **Settings → API tokens** and paste it in. Name the token "CookMe" and
    items show up in getme as added by "alice via CookMe".
@@ -243,6 +240,7 @@ for people who can edit recipes, and needs getme 3 or later.
 | `can't write to /data/...` in the logs          | CookMe's user can't write to that folder. Set `PUID`/`PGID` to the folder's owner, or `chown` it to the user in the message. |
 | A recipe file doesn't show up                   | It must end in `.md` and sit directly in `recipes/`. Check the logs for `skipping recipes/...` if its frontmatter is invalid. |
 | "refused to share the page" when importing      | That site blocks apps. Add the recipe by hand, or copy its text into the editor.                                             |
+| "couldn't find getme... in DNS"                  | The name only exists on your home network's DNS. Use getme's container name (`http://getme:8080`) on a shared Docker network, or start CookMe with `--dns <your DNS server>`. |
 | "getme didn't accept the API token"             | The token was revoked or its owner removed. Create a new one in getme and save it in Settings.                               |
 | Signed out after every restart                  | Sessions are stored in `cookme.db`, so check that `/data` is a persistent volume.                                            |
 | Locked out of the only admin account            | `docker exec cookme cookme reset-password <username>`                                                                       |

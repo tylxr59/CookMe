@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/tylxr59/cookme/internal/netmsg"
 )
 
 // MaxName is getme's limit on an item name, in bytes.
@@ -184,7 +186,8 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return &retryable{&Error{"Couldn't reach getme at " + c.BaseURL + ". Check the address and that getme is running."}}
+		return &retryable{&Error{"Couldn't reach getme. " + netmsg.Describe(err, req.URL.Host,
+			"If it's a name only your home network knows, use getme's container name instead, like http://getme:8080, or give CookMe's container your local DNS server with --dns.")}}
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))

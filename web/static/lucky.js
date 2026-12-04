@@ -1,11 +1,12 @@
 // The lucky spinner: a case-opening reel that lands on a random recipe.
 // Card rarity follows the recipe's rating; a 6 is a gold "rare special".
-import { createSounds } from "./sounds.js";
 import { escapeHtml, imageMarkup, recipeUrl } from "./util.js";
 
 const SPIN_DURATION = 7200;
 const SPIN_EASING = "cubic-bezier(0.18, 0.58, 0.08, 1)";
 const SPIN_BUFFER = 650;
+// A beat after the reel is laid out before it starts moving.
+const START_DELAY = 300;
 const REVEAL_DURATION = 1400;
 
 const RARITIES = [
@@ -18,8 +19,6 @@ const RARITIES = [
   { name: "Rare Special", color: "#FFD700" }
 ];
 
-let sounds;
-let tickFrame = 0;
 let spinTimer = 0;
 let revealTimer = 0;
 let opener = null;
@@ -34,22 +33,10 @@ function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function currentTranslateX(element) {
-  const transform = window.getComputedStyle(element).transform;
-  if (!transform || transform === "none") return 0;
-  try {
-    return new DOMMatrixReadOnly(transform).m41;
-  } catch (error) {
-    const values = transform.match(/matrix\(([^)]+)\)/)?.[1].split(",").map(Number);
-    return values ? values[4] : 0;
-  }
-}
-
 function stopTimers() {
-  if (tickFrame) window.cancelAnimationFrame(tickFrame);
   if (spinTimer) window.clearTimeout(spinTimer);
   if (revealTimer) window.clearTimeout(revealTimer);
-  tickFrame = spinTimer = revealTimer = 0;
+  spinTimer = revealTimer = 0;
 }
 
 function rgba(hex, alpha) {
@@ -108,30 +95,9 @@ function playReveal(winningCard) {
   ]);
 }
 
-function startTicker(track, viewport) {
-  const first = track.querySelector(".lucky-card");
-  if (!first) return;
-  const gap = Number.parseFloat(window.getComputedStyle(track).columnGap) || 0;
-  const pitch = first.offsetWidth + gap;
-  const firstCenter = first.offsetLeft + first.offsetWidth / 2;
-  let lastIndex = Math.round((viewport.clientWidth / 2 - firstCenter) / pitch);
-
-  function tick() {
-    const center = -currentTranslateX(track) + viewport.clientWidth / 2;
-    const index = Math.round((center - firstCenter) / pitch);
-    if (index !== lastIndex) {
-      sounds.play("tick");
-      lastIndex = index;
-    }
-    tickFrame = document.querySelector("[data-lucky-overlay].is-spinning") ? window.requestAnimationFrame(tick) : 0;
-  }
-  tickFrame = window.requestAnimationFrame(tick);
-}
-
-export function openLucky(recipes, customSounds) {
+export function openLucky(recipes) {
   closeLucky();
   if (!recipes.length) return;
-  sounds = sounds || createSounds(customSounds);
   opener = document.activeElement;
   document.body.insertAdjacentHTML("beforeend", `
     <div class="lucky-overlay" data-lucky-overlay>
@@ -173,7 +139,6 @@ export function closeLucky() {
   const overlay = document.querySelector("[data-lucky-overlay]");
   if (!overlay) return;
   stopTimers();
-  sounds?.stop();
   document.removeEventListener("keydown", overlay.closeOnEscape);
   overlay.remove();
   document.body.classList.remove("modal-open");
@@ -189,7 +154,6 @@ function spin(recipes) {
   const again = document.getElementById("spin-again");
   if (!overlay || !track || !viewport) return;
   stopTimers();
-  sounds.stop();
 
   const pick = () => recipes[Math.floor(Math.random() * recipes.length)];
   const winner = pick();
@@ -201,7 +165,6 @@ function spin(recipes) {
   result.href = "#";
   result.textContent = "Open recipe";
   again.disabled = true;
-  sounds.play("start");
 
   track.style.setProperty("transition", "none");
   track.style.transform = "translateX(0)";
@@ -215,7 +178,6 @@ function spin(recipes) {
     const target = winning.offsetLeft - (viewport.clientWidth - winning.offsetWidth) / 2;
     track.style.setProperty("transition", `transform ${duration}ms ${SPIN_EASING}`, "important");
     track.style.transform = `translateX(-${Math.max(0, target)}px)`;
-    startTicker(track, viewport);
 
     const settle = () => {
       if (!overlay.classList.contains("is-revealing")) return;
@@ -225,19 +187,16 @@ function spin(recipes) {
     };
     const finish = () => {
       if (!overlay.classList.contains("is-spinning")) return;
-      if (tickFrame) window.cancelAnimationFrame(tickFrame);
-      tickFrame = 0;
       overlay.classList.remove("is-spinning");
       overlay.classList.add("is-revealing");
       result.href = recipeUrl(winner);
       result.textContent = `Open ${winner.title}`;
       winning.removeAttribute("tabindex");
       winning.removeAttribute("aria-hidden");
-      sounds.play("done");
       playReveal(winning).then(settle);
       revealTimer = window.setTimeout(settle, REVEAL_DURATION + 180);
     };
     track.addEventListener("transitionend", finish, { once: true });
     window.setTimeout(finish, duration + SPIN_BUFFER);
-  }, sounds.startDelay());
+  }, START_DELAY);
 }

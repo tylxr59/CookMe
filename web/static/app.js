@@ -546,7 +546,7 @@ function bindControls() {
   });
   document.getElementById("lucky-recipes").addEventListener("click", () => {
     const pool = filteredRecipes();
-    openLucky(pool.length ? pool : state.recipes, boot.sounds);
+    openLucky(pool.length ? pool : state.recipes);
   });
 }
 

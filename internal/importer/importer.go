@@ -21,6 +21,7 @@ import (
 	nethtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"github.com/tylxr59/cookme/internal/netmsg"
 	"github.com/tylxr59/cookme/internal/recipes"
 )
 
@@ -123,7 +124,7 @@ func (c *Client) fetch(ctx context.Context, target string, limit int64, accept, 
 	req.Header.Set("Accept-Language", "en-US,en;q=0.8")
 	resp, err := c.client().Do(req)
 	if err != nil {
-		return nil, "", 0, &Error{"Couldn't load " + req.URL.Host + ". Check the address, and that CookMe's server can reach the internet."}
+		return nil, "", 0, &Error{netmsg.Describe(err, req.URL.Host, "Check the address, and that CookMe's server can reach the internet.")}
 	}
 	defer resp.Body.Close()
 	switch {

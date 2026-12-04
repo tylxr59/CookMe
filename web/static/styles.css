@@ -1683,6 +1683,7 @@ body.has-editor-bar .toast {
 .page .panel {
   display: grid;
   gap: 14px;
+  scroll-margin-top: 16px;
 }
 
 .page .panel + .panel,

@@ -61,9 +61,8 @@ The browser's API, all under `/api`. Errors are
 | `POST` | `/api/getme` | `{"items": [...]}` → adds them to getme |
 | `GET` | `/healthz` | `{"status":"ok","version":"..."}`; no auth |
 
-Photos are served from `/images/{file}`, a recipe's Markdown from
-`/recipes/{slug}.md`, and custom spinner sounds from `/sounds/{file}`, all
-with the same access as browsing.
+Photos are served from `/images/{file}` and a recipe's Markdown from
+`/recipes/{slug}.md`, both with the same access as browsing.
 
 ## Browser
 
@@ -79,8 +78,7 @@ as a JSON data block, so it renders without waiting on the API under a strict
   `<head>` on every page.
 - `web/static/app.js`: routing, the gallery, recipe pages, the editor, and
   the getme dialog.
-- `web/static/lucky.js` and `sounds.js`: the lucky spinner and its sounds,
-  synthesized with Web Audio unless `data/sounds` has files.
+- `web/static/lucky.js`: the lucky spinner.
 - `web/static/util.js`: escaping, the small Markdown renderer, API calls, and
   the editor's text format. Tested in `tests/web.test.js`.
 - `web/static/pages.js`: the setup wizard steps and settings confirmations.

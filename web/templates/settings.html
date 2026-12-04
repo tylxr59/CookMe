@@ -11,15 +11,13 @@
         <p class="summary">Signed in as <strong>{{.Username}}</strong>{{if .Admin}} · admin{{end}}</p>
         {{- end}}
     </header>
-    {{- with .Notice}}
-    <p class="notice" role="status">{{.}}</p>
-    {{- end}}
 
     {{- if .CanManage}}
     <section class="panel" id="site">
         <h2>Cookbook</h2>
+        {{- if eq $.Notice.Section "site"}}<p class="notice" role="status">{{$.Notice.Text}}</p>{{end}}
         {{- with index .Errors "site"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
-        <form method="post" action="settings#site" class="stack">
+        <form method="post" action="settings" class="stack">
             <input type="hidden" name="action" value="site">
             <label class="field">
                 <span>Name</span>
@@ -46,6 +44,7 @@
     {{- if and .Protected .Admin}}
     <section class="panel" id="access">
         <h2>Who can see recipes</h2>
+        {{- if eq $.Notice.Section "access"}}<p class="notice" role="status">{{$.Notice.Text}}</p>{{end}}
         <form method="post" action="settings#access" class="stack">
             <input type="hidden" name="action" value="access">
             <label class="choice">
@@ -64,6 +63,7 @@
     {{- if .CanManage}}
     <section class="panel" id="getme">
         <h2>getme {{if .GetmeURL}}<span class="pill on">Connected</span>{{else}}<span class="pill">Off</span>{{end}}</h2>
+        {{- if eq $.Notice.Section "getme"}}<p class="notice" role="status">{{$.Notice.Text}}</p>{{end}}
         <p class="help"><a href="https://github.com/tylxr59/getme" target="_blank" rel="noreferrer">getme</a> is a shared shopping list. When it's connected, each recipe has an <strong>Add to getme</strong> button for its ingredients{{if .Protected}}, for people who are signed in{{end}}.</p>
         {{- with index .Errors "getme"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
         {{- if .GetmeURL}}
@@ -96,6 +96,7 @@
     {{- if not .Protected}}
     <section class="panel" id="signin">
         <h2>Sign-in <span class="pill">Off</span></h2>
+        {{- if eq $.Notice.Section "signin"}}<p class="notice" role="status">{{$.Notice.Text}}</p>{{end}}
         <p class="help">Right now anyone with the link can see and change your recipes. Turn on sign-in to give each person their own account. You'll be the admin.</p>
         {{- with index .Errors "signin"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
         <form method="post" action="settings#signin" class="stack">
@@ -118,6 +119,7 @@
 
     <section class="panel" id="password">
         <h2>Your password</h2>
+        {{- if eq $.Notice.Section "password"}}<p class="notice" role="status">{{$.Notice.Text}}</p>{{end}}
         <p class="help">Changing it signs you out of your other browsers.</p>
         {{- with index .Errors "password"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
         <form method="post" action="settings#password" class="stack">
@@ -133,6 +135,7 @@
     {{- if .Admin}}
     <section class="panel" id="people">
         <h2>People</h2>
+        {{- if eq $.Notice.Section "people"}}<p class="notice" role="status">{{$.Notice.Text}}</p>{{end}}
         <p class="help">Everyone here can add and edit recipes. Admins can also add people, reset passwords, and change the cookbook's settings.</p>
         {{- with index .Errors "people"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
         {{- with .NewPassword}}
@@ -189,6 +192,7 @@
 
     <section class="panel" id="signin">
         <h2>Sign-in <span class="pill on">On</span></h2>
+        {{- if eq $.Notice.Section "signin"}}<p class="notice" role="status">{{$.Notice.Text}}</p>{{end}}
         <details class="danger-zone"{{if index .Errors "signin_off"}} open{{end}}>
             <summary>Turn off sign-in</summary>
             <p class="help">This deletes every account. Anyone with the link will be able to see and change your recipes. Your recipes aren't affected.</p>
