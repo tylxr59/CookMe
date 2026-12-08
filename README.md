@@ -30,20 +30,35 @@ CookMe is a household cookbook that stores every recipe as a normal `.md` file i
 
 ## Quick start
 
+Open `http://your-server:8080` after starting to run the setup wizard (no config files or environment variables required). Standalone binaries for Linux, macOS, and Windows are also attached to every [release](https://github.com/tylxr59/CookMe/releases/latest).
+
+### Docker
+
 ```sh
 docker run -d --name cookme --restart unless-stopped \
   -p 8080:8080 -v cookme-data:/data \
   ghcr.io/tylxr59/cookme:latest
 ```
 
-Open `http://your-server:8080` to run the setup wizard (no config files or environment variables required). A [`compose.yaml`](compose.yaml) is included if you prefer Docker Compose, and standalone binaries for Linux, macOS, and Windows are attached to every [release](https://github.com/tylxr59/CookMe/releases/latest).
+### Docker Compose
 
-On **Unraid**, grab the template from the Unraid terminal, then add the **cookme** container under **Docker → Add Container**:
+Uses the [`compose.yaml`](compose.yaml) in this repo:
+
+```sh
+curl -O https://raw.githubusercontent.com/tylxr59/CookMe/main/compose.yaml
+docker compose up -d
+```
+
+### Unraid
+
+Download the template from the Unraid terminal:
 
 ```sh
 wget -O /boot/config/plugins/dockerMan/templates-user/my-cookme.xml \
   https://raw.githubusercontent.com/tylxr59/CookMe/main/unraid/cookme.xml
 ```
+
+Then go to **Docker → Add Container**, choose **cookme** from the **Template** dropdown, and click **Apply**.
 
 ## Your recipes and getme
 
