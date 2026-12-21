@@ -62,7 +62,7 @@ Then go to **Docker → Add Container**, choose **cookme** from the **Template**
 
 ## Your recipes and getme
 
-Everything lives under `/data` (`recipes/`, `images/`, and `cookme.db` for accounts and settings). Drop existing `recipes/` and `images/` folders in at any time and CookMe picks them up automatically.
+Everything lives under `/data` (`recipes/`, `images/`, and `cookme.db` for accounts and settings, plus `thumbs/`, smaller copies of photos for the gallery that are safe to delete). Drop existing `recipes/` and `images/` folders in at any time and CookMe picks them up automatically.
 
 To enable the **Add to getme** button on recipes, connect your [getme 3](https://github.com/tylxr59/getme) server in the setup wizard or under **Settings → getme** (using an API token if getme has sign-in enabled).
 

@@ -99,6 +99,7 @@ func (s *Store) HasUsers(ctx context.Context) (bool, error) {
 }
 
 func (s *Store) CreateUser(ctx context.Context, username, password string, admin bool) (User, error) {
+	defer s.invalidate()
 	hash, err := hashPassword(password)
 	if err != nil {
 		return User{}, err
@@ -203,6 +204,7 @@ func (s *Store) SetAdmin(ctx context.Context, userID int64, admin bool) error {
 // DeleteUser removes a user with their sessions. The last admin
 // can't be removed this way; DeleteAllUsers turns sign-in off instead.
 func (s *Store) DeleteUser(ctx context.Context, userID int64) error {
+	defer s.invalidate()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -228,6 +230,7 @@ func (s *Store) DeleteUser(ctx context.Context, userID int64) error {
 // DeleteAllUsers turns sign-in off: every account and session is removed and
 // anyone with the link can browse and edit the cookbook.
 func (s *Store) DeleteAllUsers(ctx context.Context) error {
+	defer s.invalidate()
 	_, err := s.db.ExecContext(ctx, "DELETE FROM users")
 	return err
 }
@@ -247,9 +250,7 @@ func (s *Store) SessionUser(ctx context.Context, token string) (User, bool, erro
 	if token == "" {
 		return User{}, false, nil
 	}
-	u, err := scanUser(s.db.QueryRowContext(ctx,
-		"SELECT u.id, u.username, u.is_admin, u.created_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
-		hashSecret(token), s.now().Unix()))
+	u, err := scanUser(s.sessionUser.QueryRowContext(ctx, hashSecret(token), s.now().Unix()))
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, false, nil
 	}

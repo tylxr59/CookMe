@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -32,6 +33,60 @@ const (
 type Store struct {
 	db  *sql.DB
 	now func() time.Time
+	// sessionUser runs on every signed-in request, so SQLite parses it once.
+	sessionUser *sql.Stmt
+
+	// Every request needs the settings and whether sign-in is on, so they're
+	// kept in memory. Only this process changes them (the CLI's
+	// reset-password touches passwords and sessions, which aren't cached);
+	// each write below calls invalidate.
+	mu   sync.Mutex
+	gen  uint64
+	snap *Snapshot
+}
+
+// Snapshot is what every request needs to know about the instance.
+type Snapshot struct {
+	// Settings is shared between callers: don't change it.
+	Settings map[string]string
+	HasUsers bool
+}
+
+// Snapshot returns the settings and whether any account exists, from memory
+// when nothing has changed since they were last read.
+func (s *Store) Snapshot(ctx context.Context) (Snapshot, error) {
+	s.mu.Lock()
+	if s.snap != nil {
+		snap := *s.snap
+		s.mu.Unlock()
+		return snap, nil
+	}
+	gen := s.gen
+	s.mu.Unlock()
+	settings, err := s.Settings(ctx)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	hasUsers, err := s.HasUsers(ctx)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	snap := Snapshot{Settings: settings, HasUsers: hasUsers}
+	s.mu.Lock()
+	// A write that landed while reading would make this stale.
+	if s.gen == gen {
+		s.snap = &snap
+	}
+	s.mu.Unlock()
+	return snap, nil
+}
+
+// invalidate drops the cached Snapshot after a write to settings or users.
+func (s *Store) invalidate() {
+	s.mu.Lock()
+	s.gen++
+	s.snap = nil
+	s.mu.Unlock()
 }
 
 // Open opens (creating if needed) the database at path and applies migrations.
@@ -51,10 +106,18 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	s.sessionUser, err = db.Prepare("SELECT u.id, u.username, u.is_admin, u.created_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?")
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
 	return s, nil
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	s.sessionUser.Close()
+	return s.db.Close()
+}
 
 // Ping reports whether the database answers queries.
 func (s *Store) Ping(ctx context.Context) error {
@@ -141,6 +204,7 @@ func (s *Store) Settings(ctx context.Context) (map[string]string, error) {
 
 // SetSetting stores a setting. An empty value deletes it.
 func (s *Store) SetSetting(ctx context.Context, key, value string) error {
+	defer s.invalidate()
 	if value == "" {
 		_, err := s.db.ExecContext(ctx, "DELETE FROM settings WHERE key = ?", key)
 		return err

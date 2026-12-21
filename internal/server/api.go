@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/tylxr59/cookme/internal/importer"
@@ -24,13 +25,39 @@ func decode(r *http.Request, v any) error {
 	return nil
 }
 
+// listRecipes answers with every recipe. The browser polls it with the ETag
+// it has, so an unchanged list is a 304 with no body.
 func (s *Server) listRecipes(w http.ResponseWriter, r *http.Request) error {
-	list, err := s.Recipes.List()
+	l, err := s.Recipes.Listing()
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"recipes": list})
+	h := w.Header()
+	h.Set("ETag", l.ETag)
+	h.Set("Cache-Control", "no-store")
+	if etagMatch(r.Header.Get("If-None-Match"), l.ETag) {
+		w.WriteHeader(http.StatusNotModified)
+		return nil
+	}
+	etag, _ := json.Marshal(l.ETag)
+	h.Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte(`{"recipes":`))
+	w.Write(l.JSON)
+	w.Write([]byte(`,"etag":`))
+	w.Write(etag)
+	w.Write([]byte("}\n"))
 	return nil
+}
+
+func etagMatch(header, etag string) bool {
+	for _, t := range strings.Split(header, ",") {
+		t = strings.TrimSpace(t)
+		if t == "*" || strings.TrimPrefix(t, "W/") == etag {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) getRecipe(w http.ResponseWriter, r *http.Request) error {

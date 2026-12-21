@@ -22,11 +22,21 @@ export function imageSrc(image) {
   return `images/${encodeURIComponent(name)}`;
 }
 
-export function imageMarkup(recipe, loading = "lazy") {
+// imageMarkup is a recipe's photo. Given sizes (the CSS width it's shown
+// at), a photo in the images folder offers the server's smaller copies, so a
+// card doesn't download and decode the full-size photo.
+export function imageMarkup(recipe, loading = "lazy", sizes = "") {
   const src = imageSrc(recipe.image);
   if (!src) return `<span class="image-placeholder">${icon("chef")}</span>`;
-  return `<img src="${escapeHtml(src)}" alt="" loading="${loading}" decoding="async">`;
+  const srcset = sizes && src.startsWith("images/")
+    ? ` srcset="${escapeHtml(`${src}?w=400 400w, ${src}?w=600 600w, ${src}?w=800 800w`)}" sizes="${escapeHtml(sizes)}"`
+    : "";
+  return `<img src="${escapeHtml(src)}"${srcset} alt="" loading="${loading}" decoding="async">`;
 }
+
+// cardSizes is how wide a gallery card is: one column up to 544px wide,
+// otherwise at most about 380px (two columns just before a third fits).
+export const cardSizes = "(max-width: 544px) calc(100vw - 32px), 380px";
 
 export function formatTime(minutes) {
   const value = Number(minutes);
@@ -125,8 +135,10 @@ export function icon(name, label = "") {
 }
 
 // api calls CookMe's JSON API and throws an Error with a message for people.
-export async function api(path, { method = "GET", body, raw } = {}) {
+export async function api(path, { method = "GET", body, raw, etag } = {}) {
   const headers = { Accept: "application/json" };
+  // A 304 for this ETag means nothing changed: api returns null.
+  if (etag) headers["If-None-Match"] = etag;
   let payload = body;
   if (body !== undefined && !raw) {
     headers["Content-Type"] = "application/json";
@@ -140,7 +152,7 @@ export async function api(path, { method = "GET", body, raw } = {}) {
   } catch (error) {
     throw new Error("Couldn't reach CookMe. Check your connection and try again.");
   }
-  if (response.status === 204) return null;
+  if (response.status === 204 || response.status === 304) return null;
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status === 401) {

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  escapeHtml, formatTime, groupsToText, imageSrc, inline, prose, recipeUrl, textToGroups
+  escapeHtml, formatTime, groupsToText, imageMarkup, imageSrc, inline, prose, recipeUrl, textToGroups
 } from "../web/static/util.js";
 
 test("escapeHtml escapes markup", () => {
@@ -22,6 +22,14 @@ test("inline renders bold, italics, and safe links only", () => {
 test("prose makes paragraphs and lists", () => {
   assert.equal(prose("One\ntwo\n\n- a\n- b"), "<p>One<br>two</p><ul><li>a</li><li>b</li></ul>");
   assert.equal(prose(""), "");
+});
+
+test("imageMarkup offers smaller copies of local photos only", () => {
+  const card = imageMarkup({ image: "images/a, b.jpg" }, "lazy", "240px");
+  assert.match(card, /srcset="images\/a%2C%20b\.jpg\?w=400 400w, images\/a%2C%20b\.jpg\?w=600 600w, images\/a%2C%20b\.jpg\?w=800 800w" sizes="240px"/);
+  assert.match(card, /src="images\/a%2C%20b\.jpg"/);
+  assert.doesNotMatch(imageMarkup({ image: "images/a.jpg" }, "eager"), /srcset/);
+  assert.doesNotMatch(imageMarkup({ image: "https://example.com/x.jpg" }, "lazy", "240px"), /srcset/);
 });
 
 test("imageSrc points at the images folder or a web address", () => {

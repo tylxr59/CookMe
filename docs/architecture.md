@@ -13,11 +13,19 @@ but a data directory.
   - `recipe.go`: parsing and writing the format in [recipes.md](recipes.md).
     Unknown frontmatter keys and sections survive a save.
   - `store.go`: the `recipes` and `images` folders. Reads are cached by file
-    modification time, so hand edits show up at once. Writes are atomic (temp
-    file and rename). Each recipe has a `version`, a hash of its file, so a
-    save over someone else's change is refused with `409 conflict`.
+    modification time and size, so hand edits show up at once: every list
+    still checks every file, but the sorted list and its JSON are only
+    rebuilt when one changed, and the list gets a new ETag. Writes are atomic
+    (temp file and rename). Each recipe has a `version`, a hash of its file,
+    so a save over someone else's change is refused with `409 conflict`.
 - `internal/store`: SQLite through the pure-Go `modernc.org/sqlite` driver for
-  settings, accounts, and sessions. Recipes are never stored here.
+  settings, accounts, and sessions. Recipes are never stored here. Settings
+  and whether any account exists are kept in memory and dropped on each
+  write; sessions are looked up every request, so signing out is immediate.
+- `internal/thumbs`: smaller copies of photos for gallery cards, 400, 600,
+  or 800 pixels wide, made in pure Go the first time they're asked for (and
+  in the background at startup) and kept in `thumbs/`, named after the
+  photo's modification time and size. The folder is only a cache.
 - `internal/importer`: reads schema.org `Recipe` JSON-LD from a web page and
   downloads its photo.
 - `internal/getme`: a client for getme 3's API. It sends ingredients through
@@ -50,7 +58,7 @@ The browser's API, all under `/api`. Errors are
 
 | Method | Path | Does |
 | --- | --- | --- |
-| `GET` | `/api/recipes` | Every recipe |
+| `GET` | `/api/recipes` | Every recipe, with an `etag`; `304` for `If-None-Match` |
 | `POST` | `/api/recipes` | Add a recipe; `image_url` downloads a photo |
 | `GET` | `/api/recipes/{slug}` | One recipe |
 | `PUT` | `/api/recipes/{slug}` | Replace a recipe; send its `version` |
@@ -61,8 +69,17 @@ The browser's API, all under `/api`. Errors are
 | `POST` | `/api/getme` | `{"items": [...]}` → adds them to getme |
 | `GET` | `/healthz` | `{"status":"ok","version":"..."}`; no auth |
 
-Photos are served from `/images/{file}` and a recipe's Markdown from
-`/recipes/{slug}.md`, both with the same access as browsing.
+Text responses are gzipped for browsers that accept it. Static files are
+compressed once at startup and have ETags, since `app.js` imports its modules
+without a `?v=`. The cookbook page is cached, plain and gzipped, until the
+recipe list changes.
+
+Photos are served from `/images/{file}`; `?w=400`, `600`, or `800` gives a
+card-sized copy, or the photo itself when it's small enough already. Cards
+offer them with `srcset`, so a tablet doesn't download and decode a
+1500-pixel photo for a 300-pixel card. Recipe pages show the original. A
+recipe's Markdown is served from `/recipes/{slug}.md`. Both have the same
+access as browsing.
 
 ## Browser
 
@@ -71,7 +88,8 @@ The cookbook is one page whose view follows the query string: the gallery at
 keeps links from the original PHP version working and keeps every URL
 relative, so a reverse-proxy subpath works. Recipes are embedded in the page
 as a JSON data block, so it renders without waiting on the API under a strict
-`script-src 'self'` CSP.
+`script-src 'self'` CSP. When the tab comes back into view it re-checks the
+list with the ETag from that block, so an unchanged list costs a `304`.
 
 - `web/static/theme.js`: applies the cookbook's palette (from Settings) and
   the device's light or dark setting before the page paints. Loaded in

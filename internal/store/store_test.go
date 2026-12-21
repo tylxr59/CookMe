@@ -117,3 +117,32 @@ func TestReopen(t *testing.T) {
 		t.Fatal("setting lost on reopen")
 	}
 }
+
+func TestSnapshotFollowsWrites(t *testing.T) {
+	s := open(t)
+	check := func(name string, users bool) {
+		t.Helper()
+		snap, err := s.Snapshot(ctx)
+		if err != nil || snap.Settings[SettingSiteName] != name || snap.HasUsers != users {
+			t.Fatalf("snapshot: %v %v, want %q %v", snap, err, name, users)
+		}
+	}
+	check("", false)
+	s.SetSetting(ctx, SettingSiteName, "Kitchen")
+	check("Kitchen", false)
+	alice, err := s.CreateUser(ctx, "alice", "correcthorse", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("Kitchen", true)
+	bob, _ := s.CreateUser(ctx, "bob", "correcthorse", false)
+	if err := s.DeleteUser(ctx, bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("Kitchen", true)
+	s.DeleteAllUsers(ctx)
+	check("Kitchen", false)
+	s.SetSetting(ctx, SettingSiteName, "")
+	check("", false)
+	_ = alice
+}

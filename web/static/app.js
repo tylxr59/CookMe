@@ -4,15 +4,18 @@
 // reverse-proxy subpath.
 import { closeLucky, openLucky } from "./lucky.js";
 import {
-  api, confirmDialog, escapeHtml, formatTime, groupsToText, icon, imageMarkup, imageSrc, inline, prose,
+  api, cardSizes, confirmDialog, escapeHtml, formatTime, groupsToText, icon, imageMarkup, imageSrc, inline, prose,
   recipeUrl, storageGet, storageSet, textToGroups, toast
 } from "./util.js";
 
 const boot = JSON.parse(document.getElementById("boot").textContent);
 const app = document.getElementById("app");
 const siteName = boot.site.name;
+const compareTitles = new Intl.Collator(undefined, { sensitivity: "base" }).compare;
+const searchText = new WeakMap();
 const state = {
   recipes: boot.recipes || [],
+  listETag: boot.listETag || "",
   query: "",
   tag: "all",
   sortKey: "name",
@@ -146,25 +149,32 @@ function renderSignInNeeded() {
 // ---------- Recipes in memory ----------
 
 function upsertRecipe(recipe) {
-  const index = state.recipes.findIndex((item) => item.slug === recipe.slug);
-  if (index >= 0) state.recipes[index] = recipe;
-  else state.recipes.push(recipe);
-  state.recipes.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
+  // A new array, so a refresh already under way can tell it's out of date,
+  // and no ETag: this save's response may be older than the last refresh.
+  state.listETag = "";
+  const recipes = state.recipes.filter((item) => item.slug !== recipe.slug);
+  recipes.push(recipe);
+  state.recipes = recipes.sort((a, b) => compareTitles(a.title, b.title));
 }
 
 // refresh picks up recipes changed elsewhere: another browser, or files
 // edited by hand on the server.
 async function refresh() {
   try {
-    const data = await api("api/recipes");
+    const before = state.recipes;
+    const data = await api("api/recipes", { etag: state.listETag });
     state.lastRefresh = Date.now();
-    const before = state.recipes.map((r) => r.version).join();
+    // Unchanged (304), or the list changed here while this was loading.
+    if (!data || state.recipes !== before) return;
+    state.listETag = data.etag;
+    const changed = data.recipes.length !== before.length ||
+      data.recipes.some((recipe, i) => recipe.slug !== before[i].slug || recipe.version !== before[i].version);
     state.recipes = data.recipes;
     // Only the gallery redraws on its own: a recipe page keeps its
     // check-offs and screen lock, and the editor keeps what's typed.
     const onBoard = !["recipe", "edit", "new"].some((key) => params().has(key));
     const busy = document.querySelector("[data-lucky-overlay], dialog[open], .popover:not([hidden])");
-    if (onBoard && !busy && before !== state.recipes.map((r) => r.version).join()) {
+    if (onBoard && !busy && changed) {
       const scroll = window.scrollY;
       render();
       window.scrollTo(0, scroll);
@@ -257,16 +267,22 @@ function hasTag(recipe, tag) {
 
 function filteredRecipes() {
   const q = state.query.trim().toLowerCase();
+  const words = q.split(/\s+/);
   return state.recipes.filter((recipe) => {
     if (state.tag !== "all" && !hasTag(recipe, state.tag)) return false;
     if (!q) return true;
-    const haystack = [
-      recipe.title,
-      recipe.description,
-      recipe.tags.join(" "),
-      recipe.ingredients.flatMap((g) => [g.heading || "", ...g.items]).join(" ")
-    ].join(" ").toLowerCase();
-    return q.split(/\s+/).every((word) => haystack.includes(word));
+    // Saves and refreshes replace recipe objects, invalidating their text.
+    let haystack = searchText.get(recipe);
+    if (haystack === undefined) {
+      haystack = [
+        recipe.title,
+        recipe.description,
+        recipe.tags.join(" "),
+        recipe.ingredients.flatMap((g) => [g.heading || "", ...g.items]).join(" ")
+      ].join(" ").toLowerCase();
+      searchText.set(recipe, haystack);
+    }
+    return words.every((word) => haystack.includes(word));
   });
 }
 
@@ -298,7 +314,7 @@ function sortedRecipes(recipes) {
     const numeric = typeof aValue === "number" || typeof bValue === "number";
     const comparison = numeric
       ? compareNumbers(aValue, bValue, direction)
-      : String(aValue).localeCompare(String(bValue), undefined, { sensitivity: "base" });
+      : compareTitles(aValue, bValue);
     return comparison ? comparison * (numeric ? 1 : direction) : a.title.localeCompare(b.title);
   });
 }
@@ -379,7 +395,7 @@ function metaGrid(recipe) {
 function recipeCard(recipe) {
   return `
     <a class="recipe-card" href="${recipeUrl(recipe)}">
-      <span class="card-image">${imageMarkup(recipe)}${ratingBadge(recipe)}</span>
+      <span class="card-image">${imageMarkup(recipe, "lazy", cardSizes)}${ratingBadge(recipe)}</span>
       <span class="card-copy">
         <strong>${escapeHtml(recipe.title)}</strong>
         <small>${escapeHtml(recipe.description || "Open recipe")}</small>
@@ -772,6 +788,7 @@ async function deleteRecipe(recipe) {
   try {
     await api(`api/recipes/${encodeURIComponent(recipe.slug)}?version=${encodeURIComponent(recipe.version)}`, { method: "DELETE" });
     state.recipes = state.recipes.filter((r) => r.slug !== recipe.slug);
+    state.listETag = "";
     storageSet(progressKey(recipe.slug), null);
     storageSet(scrollKey(recipe.slug), null);
     toast(`Deleted ${recipe.title}.`);
@@ -1079,6 +1096,7 @@ function renderEditor(recipe) {
     try {
       await api(`api/recipes/${encodeURIComponent(original.slug)}?version=${encodeURIComponent(original.version)}`, { method: "DELETE" });
       state.recipes = state.recipes.filter((r) => r.slug !== original.slug);
+      state.listETag = "";
       state.editorDirty = false;
       toast(`Deleted ${original.title}.`);
       navigate(currentBoardReturn(), { replace: true });
