@@ -43,7 +43,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -92,10 +91,41 @@ type Recipe struct {
 // glows gold in the lucky spinner.
 const MaxRating = 6
 
-var (
-	numberedLine = regexp.MustCompile(`^\d+[.)]\s+`)
-	bulletLine   = regexp.MustCompile(`^[-*+]\s+`)
-)
+// numberedMarker returns the length of a leading "1. " or "1) " marker, as
+// the regexp ^\d+[.)]\s+ would match it, or 0.
+func numberedMarker(s string) int {
+	i := 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	if i == 0 || i == len(s) || (s[i] != '.' && s[i] != ')') {
+		return 0
+	}
+	return spaceAfter(s, i+1)
+}
+
+// bulletMarker returns the length of a leading "- ", "* " or "+ " marker, as
+// the regexp ^[-*+]\s+ would match it, or 0.
+func bulletMarker(s string) int {
+	if s == "" || (s[0] != '-' && s[0] != '*' && s[0] != '+') {
+		return 0
+	}
+	return spaceAfter(s, 1)
+}
+
+// spaceAfter returns the end of the run of whitespace (RE2's \s: tab,
+// newline, form feed, carriage return, space) starting at i, or 0 if there's
+// none.
+func spaceAfter(s string, i int) int {
+	j := i
+	for j < len(s) && (s[j] == ' ' || s[j] == '\t' || s[j] == '\n' || s[j] == '\f' || s[j] == '\r') {
+		j++
+	}
+	if j == i {
+		return 0
+	}
+	return j
+}
 
 // Parse reads a recipe file. It never fails on the body; malformed
 // frontmatter is an error.
@@ -342,13 +372,13 @@ func addLine(groups []Group, line string, steps, prevBlank bool) []Group {
 	}
 	g := &groups[len(groups)-1]
 	indented := line != strings.TrimLeft(line, " \t")
-	marked := numberedLine.MatchString(trimmed) || bulletLine.MatchString(trimmed)
+	marked := numberedMarker(trimmed) > 0 || bulletMarker(trimmed) > 0
 	if steps && indented && !marked && !prevBlank && len(g.Items) > 0 {
 		g.Items[len(g.Items)-1] += "\n" + trimmed
 		return groups
 	}
-	item := numberedLine.ReplaceAllString(trimmed, "")
-	item = bulletLine.ReplaceAllString(item, "")
+	item := trimmed[numberedMarker(trimmed):]
+	item = item[bulletMarker(item):]
 	item = strings.TrimPrefix(strings.TrimPrefix(item, "[ ] "), "[x] ")
 	if item = strings.TrimSpace(item); item != "" {
 		g.Items = append(g.Items, item)

@@ -8,5 +8,9 @@
 {{end}}
 {{define "scripts"}}
 <script type="application/json" id="boot">{{.Boot}}</script>
+{{/* app.js imports these without ?v=, so the browser would only find them
+     after loading it. Fetch all three at once. */}}
+<link rel="modulepreload" href="static/util.js">
+<link rel="modulepreload" href="static/lucky.js">
 <script type="module" src="static/app.js?v={{.Version}}"></script>
 {{end}}

@@ -125,8 +125,10 @@ export function icon(name, label = "") {
 }
 
 // api calls CookMe's JSON API and throws an Error with a message for people.
-export async function api(path, { method = "GET", body, raw } = {}) {
+export async function api(path, { method = "GET", body, raw, etag } = {}) {
   const headers = { Accept: "application/json" };
+  // A 304 for this ETag means nothing changed: api returns null.
+  if (etag) headers["If-None-Match"] = etag;
   let payload = body;
   if (body !== undefined && !raw) {
     headers["Content-Type"] = "application/json";
@@ -140,7 +142,7 @@ export async function api(path, { method = "GET", body, raw } = {}) {
   } catch (error) {
     throw new Error("Couldn't reach CookMe. Check your connection and try again.");
   }
-  if (response.status === 204) return null;
+  if (response.status === 204 || response.status === 304) return null;
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status === 401) {

@@ -1,7 +1,9 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
+	"html/template"
 	"net/http"
 	"strconv"
 	"strings"
@@ -18,7 +20,7 @@ const maxSiteName = 60
 // renders without waiting on the API.
 func (s *Server) appPage(w http.ResponseWriter, r *http.Request) {
 	info := infoFrom(r.Context())
-	list, err := s.Recipes.List()
+	l, err := s.Recipes.Listing()
 	if err != nil {
 		s.serverError(w, err)
 		return
@@ -34,10 +36,32 @@ func (s *Server) appPage(w http.ResponseWriter, r *http.Request) {
 		"private":   info.private,
 		"canEdit":   info.canEdit(),
 		"getme":     info.canEdit() && info.getmeURL != "",
-		"recipes":   list,
+		"listETag":  l.ETag,
 		"version":   s.Version,
 	}
-	s.render(w, r, "app", http.StatusOK, map[string]any{"Name": info.siteName, "Theme": info.theme, "Boot": boot})
+	// Everything on the page but the recipes is in rest, so with the list's
+	// ETag it names the page.
+	rest, err := json.Marshal(boot)
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	page, err := s.appPages.get(l.ETag, string(rest), func() ([]byte, error) {
+		// The recipes are already encoded; splice them in rather than
+		// encode every recipe again. json.Marshal escapes <, >, &, U+2028
+		// and U+2029, so this can't end the <script> element it's in.
+		data := make([]byte, 0, len(l.JSON)+len(rest)+16)
+		data = append(data, `{"recipes":`...)
+		data = append(data, l.JSON...)
+		data = append(data, ',')
+		data = append(data, rest[1:]...)
+		return s.renderBytes("app", map[string]any{"Name": info.siteName, "Theme": info.theme, "Boot": template.JS(data)})
+	})
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	page.serve(w, r)
 }
 
 func cleanSiteName(raw string) (string, string) {

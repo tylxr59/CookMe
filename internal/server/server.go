@@ -3,6 +3,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -56,9 +57,11 @@ type Options struct {
 
 type Server struct {
 	Options
-	pages   map[string]*template.Template
-	static  http.Handler
-	limiter *limiter
+	pages    map[string]*template.Template
+	static   http.Handler
+	assets   map[string]textAsset
+	appPages pageCache
+	limiter  *limiter
 }
 
 func New(opts Options) (*Server, error) {
@@ -78,6 +81,9 @@ func New(opts Options) (*Server, error) {
 	}
 	static, err := fs.Sub(web.FS, "static")
 	if err != nil {
+		return nil, err
+	}
+	if srv.assets, err = textAssets(static); err != nil {
 		return nil, err
 	}
 	srv.static = http.StripPrefix("/static/", http.FileServerFS(static))
@@ -114,7 +120,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, apiError(404, "not_found", "Unknown API endpoint"))
 	})
-	return securityHeaders(mux)
+	return securityHeaders(compress(mux))
 }
 
 func securityHeaders(next http.Handler) http.Handler {
@@ -135,6 +141,10 @@ func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
+	}
+	if asset, ok := s.assets[r.URL.Path]; ok {
+		asset.serve(w, r)
+		return
 	}
 	s.static.ServeHTTP(w, r)
 }
@@ -166,14 +176,11 @@ type state struct {
 }
 
 func (s *Server) state(ctx context.Context) (state, error) {
-	settings, err := s.Store.Settings(ctx)
+	snap, err := s.Store.Snapshot(ctx)
 	if err != nil {
 		return state{}, err
 	}
-	protected, err := s.Store.HasUsers(ctx)
-	if err != nil {
-		return state{}, err
-	}
+	settings, protected := snap.Settings, snap.HasUsers
 	st := state{
 		setupDone:  settings[store.SettingSetupComplete] != "",
 		protected:  protected,
@@ -274,6 +281,17 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, page string, sta
 	if err := s.pages[page].ExecuteTemplate(w, "base", data); err != nil {
 		log.Printf("render %s: %v", page, err)
 	}
+}
+
+// renderBytes renders a page for the app page cache.
+func (s *Server) renderBytes(page string, data map[string]any) ([]byte, error) {
+	data["Version"] = s.Version
+	data["Themes"] = Themes
+	var buf bytes.Buffer
+	if err := s.pages[page].ExecuteTemplate(&buf, "base", data); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 func (s *Server) serverError(w http.ResponseWriter, err error) {

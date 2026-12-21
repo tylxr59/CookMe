@@ -3,6 +3,7 @@ package recipes
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -13,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -42,13 +44,26 @@ const (
 )
 
 var (
-	slugPattern  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$`)
 	imagePattern = regexp.MustCompile(`^images/[A-Za-z0-9][A-Za-z0-9._-]{0,200}$`)
 )
 
-// ValidSlug reports whether a slug can name a recipe file.
+// ValidSlug reports whether a slug can name a recipe file: it matches
+// ^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$, without "..", not ending in ".md". It
+// runs for every file on every list, so it doesn't use a regexp.
 func ValidSlug(slug string) bool {
-	return slugPattern.MatchString(slug) && !strings.HasSuffix(slug, ".md") && !strings.Contains(slug, "..")
+	if len(slug) == 0 || len(slug) > 151 || !alnum(slug[0]) {
+		return false
+	}
+	for i := 1; i < len(slug); i++ {
+		if c := slug[i]; !alnum(c) && c != '.' && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return !strings.HasSuffix(slug, ".md") && !strings.Contains(slug, "..")
+}
+
+func alnum(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
 // Store keeps recipes as Markdown files in Dir and their photos in
@@ -60,6 +75,19 @@ type Store struct {
 
 	mu    sync.Mutex
 	cache map[string]cached
+	// listed is the last List result and its JSON, reused until a file is
+	// added, removed, or re-read. dirty marks that it needs rebuilding.
+	listed *Listing
+	dirty  bool
+	gen    uint64
+}
+
+// Listing is every recipe, sorted by title, with its JSON encoding and an
+// ETag for it. It's shared between callers: don't change it.
+type Listing struct {
+	Recipes []Recipe
+	JSON    []byte
+	ETag    string
 }
 
 type cached struct {
@@ -87,18 +115,28 @@ func Open(dataDir string) (*Store, error) {
 // List returns every recipe, sorted by title. Files that can't be parsed
 // are logged and skipped.
 func (s *Store) List() ([]Recipe, error) {
+	l, err := s.Listing()
+	if err != nil {
+		return nil, err
+	}
+	return slices.Clone(l.Recipes), nil
+}
+
+// Listing returns every recipe like List, with its JSON. Each call still
+// checks every file for changes, but only re-sorts and re-encodes when one
+// changed.
+func (s *Store) Listing() (*Listing, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.list()
 }
 
-func (s *Store) list() ([]Recipe, error) {
-	entries, err := os.ReadDir(s.Dir)
+func (s *Store) list() (*Listing, error) {
+	entries, err := readDir(s.Dir)
 	if err != nil {
 		return nil, err
 	}
-	out := []Recipe{}
-	seen := map[string]bool{}
+	seen := make(map[string]bool, len(entries))
 	for _, e := range entries {
 		name := e.Name()
 		slug := strings.TrimSuffix(name, ".md")
@@ -106,25 +144,75 @@ func (s *Store) list() ([]Recipe, error) {
 			continue
 		}
 		seen[slug] = true
-		r, err := s.load(slug)
-		if err != nil {
-			continue
-		}
-		out = append(out, r)
+		// load keeps the cache in step with the file, and marks the list
+		// dirty when it changes.
+		s.load(slug)
 	}
 	for slug := range s.cache {
 		if !seen[slug] {
 			delete(s.cache, slug)
+			s.dirty = true
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		a, b := strings.ToLower(out[i].Title), strings.ToLower(out[j].Title)
-		if a != b {
-			return a < b
+	if s.listed != nil && !s.dirty {
+		return s.listed, nil
+	}
+	// The cache now holds exactly the files that are there and were read;
+	// ones that don't parse are skipped.
+	out := make([]Recipe, 0, len(s.cache))
+	for _, c := range s.cache {
+		if c.err == nil {
+			out = append(out, c.recipe)
 		}
-		return out[i].Slug < out[j].Slug
-	})
-	return out, nil
+	}
+	keys := make([]string, len(out))
+	for i := range out {
+		keys[i] = strings.ToLower(out[i].Title)
+	}
+	sort.Stable(byTitle{out, keys})
+	data, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	s.gen++
+	s.listed = &Listing{Recipes: out, JSON: data, ETag: fmt.Sprintf(`"%s-%d"`, bootID, s.gen)}
+	s.dirty = false
+	return s.listed, nil
+}
+
+// readDir lists a folder without sorting it; List sorts by title anyway.
+func readDir(dir string) ([]os.DirEntry, error) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return f.ReadDir(-1)
+}
+
+// bootID keeps ETags from one run of CookMe from matching another's.
+var bootID = func() string {
+	b := make([]byte, 6)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}()
+
+// byTitle sorts recipes by lowercased title, then slug.
+type byTitle struct {
+	r    []Recipe
+	keys []string
+}
+
+func (b byTitle) Len() int { return len(b.r) }
+func (b byTitle) Less(i, j int) bool {
+	if b.keys[i] != b.keys[j] {
+		return b.keys[i] < b.keys[j]
+	}
+	return b.r[i].Slug < b.r[j].Slug
+}
+func (b byTitle) Swap(i, j int) {
+	b.r[i], b.r[j] = b.r[j], b.r[i]
+	b.keys[i], b.keys[j] = b.keys[j], b.keys[i]
 }
 
 // load returns a recipe, re-reading the file only when it changed.
@@ -132,10 +220,11 @@ func (s *Store) load(slug string) (Recipe, error) {
 	p := s.path(slug)
 	info, err := os.Stat(p)
 	if errors.Is(err, fs.ErrNotExist) {
-		delete(s.cache, slug)
+		s.forget(slug)
 		return Recipe{}, ErrNotFound
 	}
 	if err != nil {
+		s.forget(slug)
 		return Recipe{}, err
 	}
 	if c, ok := s.cache[slug]; ok && c.mod.Equal(info.ModTime()) && c.size == info.Size() {
@@ -143,6 +232,9 @@ func (s *Store) load(slug string) (Recipe, error) {
 	}
 	data, err := os.ReadFile(p)
 	if err != nil {
+		// Unreadable now (permissions, say): it drops out of the list
+		// rather than showing what it used to say.
+		s.forget(slug)
 		return Recipe{}, err
 	}
 	r, err := Parse(slug, data)
@@ -150,7 +242,16 @@ func (s *Store) load(slug string) (Recipe, error) {
 		log.Printf("skipping recipes/%s.md: %v", slug, err)
 	}
 	s.cache[slug] = cached{mod: info.ModTime(), size: info.Size(), recipe: r, err: err}
+	s.dirty = true
 	return r, err
+}
+
+// forget drops a recipe from the cache, and so from the next list.
+func (s *Store) forget(slug string) {
+	if _, ok := s.cache[slug]; ok {
+		delete(s.cache, slug)
+		s.dirty = true
+	}
 }
 
 func (s *Store) path(slug string) string { return filepath.Join(s.Dir, slug+".md") }
@@ -254,6 +355,7 @@ func (s *Store) Delete(slug, version string) error {
 		return err
 	}
 	delete(s.cache, slug)
+	s.dirty = true
 	s.removeUnusedImage(current.Image)
 	return nil
 }
@@ -317,12 +419,18 @@ func (s *Store) removeUnusedImage(image string) {
 	if !imagePattern.MatchString(image) {
 		return
 	}
-	all, err := s.list()
+	// Hand-edited files count too. Stop at the first recipe that uses the
+	// photo, and keep it if any recipe can't be read.
+	entries, err := readDir(s.Dir)
 	if err != nil {
 		return
 	}
-	for _, r := range all {
-		if r.Image == image {
+	for _, e := range entries {
+		slug, ok := strings.CutSuffix(e.Name(), ".md")
+		if !ok || e.IsDir() || !ValidSlug(slug) {
+			continue
+		}
+		if r, err := s.load(slug); err != nil || r.Image == image {
 			return
 		}
 	}
@@ -337,6 +445,7 @@ func (s *Store) write(r Recipe) (Recipe, error) {
 		return Recipe{}, err
 	}
 	delete(s.cache, r.Slug)
+	s.dirty = true
 	return s.load(r.Slug)
 }
 
@@ -470,9 +579,9 @@ func countItems(groups []Group) int {
 
 // Count returns how many recipe files there are, for the setup wizard.
 func (s *Store) Count() int {
-	list, err := s.List()
+	l, err := s.Listing()
 	if err != nil {
 		return 0
 	}
-	return len(list)
+	return len(l.Recipes)
 }
