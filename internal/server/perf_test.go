@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"image"
+	stdjpeg "image/jpeg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -176,5 +178,47 @@ func TestCompression(t *testing.T) {
 	etag := get("/api/recipes", "gzip").Header().Get("ETag")
 	if w := get("/api/recipes", "gzip", "If-None-Match", etag); w.Code != http.StatusNotModified {
 		t.Fatalf("revalidate: %d", w.Code)
+	}
+}
+
+func TestCardSizedPhotos(t *testing.T) {
+	h := newHarness(t)
+	h.setup("name=Kitchen&access=open")
+	big := image.NewRGBA(image.Rect(0, 0, 1200, 900))
+	for i := range big.Pix {
+		big.Pix[i] = uint8(i * 7 % 251)
+	}
+	var b bytes.Buffer
+	stdjpeg.Encode(&b, big, &stdjpeg.Options{Quality: 95})
+	os.WriteFile(filepath.Join(h.dir, "images", "big.jpg"), b.Bytes(), 0o644)
+
+	get := func(path string) (*http.Response, []byte) {
+		t.Helper()
+		resp, body := h.do("GET", path, "")
+		return resp, []byte(body)
+	}
+	resp, body := get("/images/big.jpg?w=400")
+	cfg, err := stdjpeg.DecodeConfig(bytes.NewReader(body))
+	if resp.StatusCode != 200 || err != nil || cfg.Width != 400 || cfg.Height != 300 || resp.Header.Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("card copy: %d %v %+v %v", resp.StatusCode, err, cfg, resp.Header)
+	}
+	if len(body) >= b.Len() {
+		t.Fatal("card copy isn't smaller")
+	}
+	// Other widths, and photos too small to shrink, are the original.
+	for _, path := range []string{"/images/big.jpg?w=401", "/images/big.jpg?w=abc", "/images/big.jpg"} {
+		if _, body := get(path); !bytes.Equal(body, b.Bytes()) {
+			t.Fatalf("%s isn't the original", path)
+		}
+	}
+	if _, body := get("/images/toast.jpg?w=400"); !bytes.Equal(body, jpeg) {
+		t.Fatal("tiny photo changed")
+	}
+	if resp, _ := get("/images/missing.jpg?w=400"); resp.StatusCode != 404 {
+		t.Fatalf("missing: %d", resp.StatusCode)
+	}
+	// Copies live in the data folder's thumbs folder, not among the photos.
+	if entries, _ := os.ReadDir(filepath.Join(h.dir, "images")); len(entries) != 2 {
+		t.Fatalf("images folder: %v", entries)
 	}
 }

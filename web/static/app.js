@@ -4,7 +4,7 @@
 // reverse-proxy subpath.
 import { closeLucky, openLucky } from "./lucky.js";
 import {
-  api, confirmDialog, escapeHtml, formatTime, groupsToText, icon, imageMarkup, imageSrc, inline, prose,
+  api, cardSizes, confirmDialog, escapeHtml, formatTime, groupsToText, icon, imageMarkup, imageSrc, inline, prose,
   recipeUrl, storageGet, storageSet, textToGroups, toast
 } from "./util.js";
 
@@ -395,7 +395,7 @@ function metaGrid(recipe) {
 function recipeCard(recipe) {
   return `
     <a class="recipe-card" href="${recipeUrl(recipe)}">
-      <span class="card-image">${imageMarkup(recipe)}${ratingBadge(recipe)}</span>
+      <span class="card-image">${imageMarkup(recipe, "lazy", cardSizes)}${ratingBadge(recipe)}</span>
       <span class="card-copy">
         <strong>${escapeHtml(recipe.title)}</strong>
         <small>${escapeHtml(recipe.description || "Open recipe")}</small>

@@ -22,6 +22,10 @@ but a data directory.
   settings, accounts, and sessions. Recipes are never stored here. Settings
   and whether any account exists are kept in memory and dropped on each
   write; sessions are looked up every request, so signing out is immediate.
+- `internal/thumbs`: smaller copies of photos for gallery cards, 400, 600,
+  or 800 pixels wide, made in pure Go the first time they're asked for (and
+  in the background at startup) and kept in `thumbs/`, named after the
+  photo's modification time and size. The folder is only a cache.
 - `internal/importer`: reads schema.org `Recipe` JSON-LD from a web page and
   downloads its photo.
 - `internal/getme`: a client for getme 3's API. It sends ingredients through
@@ -70,8 +74,12 @@ compressed once at startup and have ETags, since `app.js` imports its modules
 without a `?v=`. The cookbook page is cached, plain and gzipped, until the
 recipe list changes.
 
-Photos are served from `/images/{file}` and a recipe's Markdown from
-`/recipes/{slug}.md`, both with the same access as browsing.
+Photos are served from `/images/{file}`; `?w=400`, `600`, or `800` gives a
+card-sized copy, or the photo itself when it's small enough already. Cards
+offer them with `srcset`, so a tablet doesn't download and decode a
+1500-pixel photo for a 300-pixel card. Recipe pages show the original. A
+recipe's Markdown is served from `/recipes/{slug}.md`. Both have the same
+access as browsing.
 
 ## Browser
 

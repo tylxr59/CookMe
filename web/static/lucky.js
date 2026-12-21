@@ -56,7 +56,7 @@ function card(recipe, index, isWinner) {
   const tier = rarity(recipe);
   return `
     <a class="lucky-card${isWinner ? " is-winner" : ""}" href="${recipeUrl(recipe)}" ${isWinner ? "data-winning-card" : `tabindex="-1" aria-hidden="true"`} data-rarity="${escapeHtml(tier.name)}" style="--delay-index: ${index}; --rarity-color: ${tier.color}">
-      <span class="lucky-card-image">${imageMarkup(recipe)}</span>
+      <span class="lucky-card-image">${imageMarkup(recipe, "lazy", "240px")}</span>
       <strong>${escapeHtml(recipe.title)}</strong>
       <span class="lucky-card-aura" aria-hidden="true"></span>
       <span class="lucky-card-gleam" aria-hidden="true"></span>

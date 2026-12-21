@@ -13,6 +13,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/tylxr59/cookme/internal/importer"
 	"github.com/tylxr59/cookme/internal/recipes"
 	"github.com/tylxr59/cookme/internal/store"
+	"github.com/tylxr59/cookme/internal/thumbs"
 	"github.com/tylxr59/cookme/web"
 )
 
@@ -61,6 +64,7 @@ type Server struct {
 	static   http.Handler
 	assets   map[string]textAsset
 	appPages pageCache
+	thumbs   *thumbs.Maker
 	limiter  *limiter
 }
 
@@ -85,6 +89,9 @@ func New(opts Options) (*Server, error) {
 	}
 	if srv.assets, err = textAssets(static); err != nil {
 		return nil, err
+	}
+	if opts.Recipes != nil {
+		srv.thumbs = thumbs.New(opts.Recipes.ImagesDir, filepath.Join(opts.DataDir, "thumbs"))
 	}
 	srv.static = http.StripPrefix("/static/", http.FileServerFS(static))
 	return srv, nil
@@ -307,8 +314,33 @@ func clientIP(r *http.Request) string {
 	return host
 }
 
+// serveImage serves a photo. With ?w=400 or ?w=800 it serves a copy sized for
+// a gallery card, or the photo itself when that's as good.
 func (s *Server) serveImage(w http.ResponseWriter, r *http.Request) {
-	s.serveFile(w, r, s.Recipes.ImagesDir, r.PathValue("name"))
+	name := r.PathValue("name")
+	if width, err := strconv.Atoi(r.URL.Query().Get("w")); err == nil && s.thumbs != nil {
+		p, err := s.thumbs.Path(name, width)
+		switch {
+		case err == nil:
+			s.serveFile(w, r, filepath.Dir(p), filepath.Base(p))
+			return
+		case errors.Is(err, fs.ErrNotExist):
+			http.NotFound(w, r)
+			return
+		case !errors.Is(err, thumbs.ErrOriginal):
+			log.Printf("thumbnail %s: %v", name, err)
+		}
+	}
+	s.serveFile(w, r, s.Recipes.ImagesDir, name)
+}
+
+// Prune removes cached copies of photos that are gone, and makes any that
+// are missing.
+func (s *Server) Prune(ctx context.Context) {
+	if s.thumbs != nil {
+		s.thumbs.Prune()
+		s.thumbs.Warm(ctx)
+	}
 }
 
 // serveFile serves a file from dir without letting the name escape it.

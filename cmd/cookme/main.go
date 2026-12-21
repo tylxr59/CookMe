@@ -97,7 +97,7 @@ func serve() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	go prune(ctx, st)
+	go prune(ctx, st, srv)
 
 	httpServer := &http.Server{
 		Addr:              addr,
@@ -132,11 +132,12 @@ func serve() error {
 	return nil
 }
 
-func prune(ctx context.Context, st *store.Store) {
+func prune(ctx context.Context, st *store.Store, srv *server.Server) {
 	for {
 		if err := st.Prune(ctx); err != nil && ctx.Err() == nil {
 			log.Printf("prune: %v", err)
 		}
+		srv.Prune(ctx)
 		select {
 		case <-ctx.Done():
 			return
