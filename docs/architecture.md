@@ -1,6 +1,6 @@
-# CookMe architecture
+# Grubmoire architecture
 
-CookMe is one Go binary. The web assets are compiled in, so it needs nothing
+Grubmoire is one Go binary. The web assets are compiled in, so it needs nothing
 but a data directory.
 
 ## Server
@@ -48,7 +48,7 @@ but a data directory.
 
 Settings for the whole cookbook (name, theme, access, getme) need an
 admin, or anyone on an open cookbook. Unsafe requests must come from
-CookMe's own pages, checked with `Sec-Fetch-Site`, then `Origin`, then
+Grubmoire's own pages, checked with `Sec-Fetch-Site`, then `Origin`, then
 `Referer`.
 
 ### JSON API
@@ -83,7 +83,7 @@ access as browsing.
 
 ## Browser
 
-The cookbook is one page whose view follows the query string: the gallery at
+The cookbook is one page whose view follows the query string: the recipe index and reader at
 `./`, a recipe at `?recipe=slug`, the editor at `?edit=slug` or `?new`. That
 keeps links from the original PHP version working and keeps every URL
 relative, so a reverse-proxy subpath works. Recipes are embedded in the page
@@ -92,14 +92,15 @@ as a JSON data block, so it renders without waiting on the API under a strict
 list with the ETag from that block, so an unchanged list costs a `304`.
 
 - `web/static/theme.js`: applies the cookbook's palette (from Settings) and
-  the device's light or dark setting before the page paints. Loaded in
+  the browser’s Light, Dark, or Hollow preference before the page paints.
+  Light and Dark follow the device by default. Hollow overrides the palette. Loaded in
   `<head>` on every page.
-- `web/static/app.js`: routing, the gallery, recipe pages, the editor, and
+- `web/static/app.js`: routing, the recipe index, reader, cooking steps, the editor, and
   the getme dialog.
 - `web/static/lucky.js`: the lucky spinner.
 - `web/static/util.js`: escaping, the small Markdown renderer, API calls, and
   the editor's text format. Tested in `tests/web.test.js`.
 - `web/static/pages.js`: the setup wizard steps and settings confirmations.
 
-Per-browser state, like checked-off ingredients and steps, and
+Per-browser state, including favorites, checked-off ingredients and steps, and
 where you'd scrolled to in a recipe, is kept in `localStorage`.

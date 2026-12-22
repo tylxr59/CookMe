@@ -1,4 +1,4 @@
-// Command cookme runs the CookMe recipe server.
+// Command cookme runs the Grubmoire recipe server.
 //
 //	cookme                            serve (the default)
 //	cookme users                      list accounts
@@ -7,7 +7,7 @@
 //	cookme version                    print the version
 //
 // Configuration is optional: COOKME_ADDR (default :8080) and COOKME_DATA_DIR
-// (default ./data; /data in the Docker image). Started as root, CookMe runs
+// (default ./data; /data in the Docker image). Started as root, Grubmoire runs
 // as the data directory's owner, or as PUID/PGID when set. Everything else is
 // set in the browser.
 package main
@@ -111,9 +111,9 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	log.Printf("CookMe %s listening on %s, data in %s (%d recipes)", version, listener.Addr(), dataDir(), recipeStore.Count())
+	log.Printf("Grubmoire %s listening on %s, data in %s (%d recipes)", version, listener.Addr(), dataDir(), recipeStore.Count())
 	if done, _ := st.Setting(ctx, store.SettingSetupComplete); done == "" {
-		log.Printf("Not set up yet: open CookMe in a browser to finish setting it up.")
+		log.Printf("Not set up yet: open Grubmoire in a browser to finish setting it up.")
 	}
 
 	errs := make(chan error, 1)

@@ -1,4 +1,4 @@
-// Package importer turns a recipe web page into a CookMe recipe. It reads the
+// Package importer turns a recipe web page into a Grubmoire recipe. It reads the
 // schema.org Recipe data (JSON-LD) that most recipe sites embed for search
 // engines, so it needs no per-site rules.
 package importer
@@ -37,7 +37,7 @@ const maxPage = 8 << 20
 // anything that claims to be a browser but doesn't act like one.
 var userAgents = []string{
 	"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
-	"Mozilla/5.0 (compatible; CookMe/1.0; +https://github.com/tylxr59/CookMe)",
+	"Mozilla/5.0 (compatible; Grubmoire/1.0; +https://github.com/tylxr59/CookMe)",
 }
 
 // Draft is an imported recipe that hasn't been saved yet. ImageURL is the
@@ -124,12 +124,12 @@ func (c *Client) fetch(ctx context.Context, target string, limit int64, accept, 
 	req.Header.Set("Accept-Language", "en-US,en;q=0.8")
 	resp, err := c.client().Do(req)
 	if err != nil {
-		return nil, "", 0, &Error{netmsg.Describe(err, req.URL.Host, "Check the address, and that CookMe's server can reach the internet.")}
+		return nil, "", 0, &Error{netmsg.Describe(err, req.URL.Host, "Check the address, and that Grubmoire's server can reach the internet.")}
 	}
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable:
-		return nil, "", resp.StatusCode, &Error{req.URL.Host + " refused to share the page with CookMe. Some sites block apps; add this one by hand instead."}
+		return nil, "", resp.StatusCode, &Error{req.URL.Host + " refused to share the page with Grubmoire. Some sites block apps; add this one by hand instead."}
 	case resp.StatusCode >= 400:
 		return nil, "", resp.StatusCode, &Error{fmt.Sprintf("%s answered with an error (%d). Check the address.", req.URL.Host, resp.StatusCode)}
 	}
@@ -175,7 +175,7 @@ func Parse(pageURL string, page []byte) (Draft, error) {
 			return fromSchema(pageURL, node), nil
 		}
 	}
-	return Draft{}, &Error{"Couldn't find a recipe on that page. CookMe reads the recipe details most sites publish for search engines, and this page doesn't have them."}
+	return Draft{}, &Error{"Couldn't find a recipe on that page. Grubmoire reads the recipe details most sites publish for search engines, and this page doesn't have them."}
 }
 
 func attr(n *nethtml.Node, key string) string {

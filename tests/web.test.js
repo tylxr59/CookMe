@@ -61,3 +61,56 @@ test("editor text round-trips through groups", () => {
   assert.deepEqual(textToGroups("1. Mix\n\n2) Bake\n- Serve\n• Eat"), [{ heading: "", items: ["Mix", "Bake", "Serve", "Eat"] }]);
   assert.equal(groupsToText([{ heading: "", items: ["Line one\nline two"] }]), "Line one line two");
 });
+
+test("appearance follows the device until a local choice and keeps the shared palette", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { runInNewContext } = await import("node:vm");
+  const script = await readFile(new URL("../web/static/theme.js", import.meta.url), "utf8");
+  const prefs = new Map();
+  const storage = {
+    getItem: key => prefs.get(key),
+    setItem: (key, value) => prefs.set(key, value),
+    removeItem: key => prefs.delete(key)
+  };
+
+  function load() {
+    const dataset = { defaultTheme: "basil" };
+    const media = new EventTarget();
+    const follow = new EventTarget();
+    const document = new EventTarget();
+    const buttons = ["light", "dark", "hollow"].map(mode => Object.assign(new EventTarget(), {
+      dataset: { mode },
+      setAttribute(name, value) { this[name] = value; }
+    }));
+    Object.assign(document, {
+      documentElement: { dataset },
+      querySelectorAll: () => buttons,
+      getElementById: () => follow,
+      querySelector: () => null
+    });
+    runInNewContext(script, { document, window: { matchMedia: () => media }, localStorage: storage });
+    document.dispatchEvent(new Event("DOMContentLoaded"));
+    return { dataset, media, follow, buttons };
+  }
+
+  const { dataset, media, buttons } = load();
+  assert.equal(dataset.scheme, "light");
+  media.matches = true;
+  media.dispatchEvent(new Event("change"));
+  assert.equal(dataset.scheme, "dark");
+  buttons[2].dispatchEvent(new Event("click"));
+  assert.equal(dataset.palette, "hollow");
+  assert.equal(buttons[2]["aria-pressed"], "true");
+  const next = load();
+  assert.equal(next.dataset.palette, "hollow");
+  assert.equal(next.dataset.scheme, "dark");
+  next.buttons[1].dispatchEvent(new Event("click"));
+  assert.equal(next.dataset.palette, "basil");
+  assert.equal(next.dataset.scheme, "dark");
+  next.follow.dispatchEvent(new Event("change"));
+  assert.equal(next.dataset.scheme, "dark");
+  next.follow.checked = true;
+  next.follow.dispatchEvent(new Event("change"));
+  assert.equal(next.dataset.scheme, "light");
+  assert.equal(prefs.size, 0);
+});

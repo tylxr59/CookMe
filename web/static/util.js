@@ -34,10 +34,6 @@ export function imageMarkup(recipe, loading = "lazy", sizes = "") {
   return `<img src="${escapeHtml(src)}"${srcset} alt="" loading="${loading}" decoding="async">`;
 }
 
-// cardSizes is how wide a gallery card is: one column up to 544px wide,
-// otherwise at most about 380px (two columns just before a third fits).
-export const cardSizes = "(max-width: 544px) calc(100vw - 32px), 380px";
-
 export function formatTime(minutes) {
   const value = Number(minutes);
   if (!value) return "–";
@@ -101,6 +97,9 @@ export function textToGroups(text) {
 }
 
 const ICONS = {
+  book: '<path d="M12 6C9 4 5 4 2 4v15c3 0 7 0 10 2 3-2 7-2 10-2V4c-3 0-7 0-10 2v15"/>',
+  heart: '<path d="M12 21 4 13C-2 6 6 0 11 5l1 1 1-1c5-5 13 1 7 8Z"/>',
+  play: '<path stroke="none" fill="currentColor" d="M6 4q0-2 2-1l13 8q1.5 1 0 2L8 21q-2 1-2-1Z"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
   palette: '<path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-1.8a2 2 0 0 0-1.5 3.3c.4.5.3 2.7-2.7 2.7Z"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="10.5" r="1"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -134,7 +133,7 @@ export function icon(name, label = "") {
   return `<svg class="icon" viewBox="0 0 24 24" ${a11y}>${ICONS[name] || ""}</svg>`;
 }
 
-// api calls CookMe's JSON API and throws an Error with a message for people.
+// api calls Grubmoire's JSON API and throws an Error with a message for people.
 export async function api(path, { method = "GET", body, raw, etag } = {}) {
   const headers = { Accept: "application/json" };
   // A 304 for this ETag means nothing changed: api returns null.
@@ -150,7 +149,7 @@ export async function api(path, { method = "GET", body, raw, etag } = {}) {
   try {
     response = await fetch(path, { method, headers, body: payload, credentials: "same-origin" });
   } catch (error) {
-    throw new Error("Couldn't reach CookMe. Check your connection and try again.");
+    throw new Error("Couldn't reach Grubmoire. Check your connection and try again.");
   }
   if (response.status === 204 || response.status === 304) return null;
   const data = await response.json().catch(() => null);

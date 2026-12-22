@@ -177,7 +177,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 		return &Error{"That getme address isn't valid."}
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "CookMe")
+	req.Header.Set("User-Agent", "Grubmoire")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -187,7 +187,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	resp, err := client.Do(req)
 	if err != nil {
 		return &retryable{&Error{"Couldn't reach getme. " + netmsg.Describe(err, req.URL.Host,
-			"If it's a name only your home network knows, use getme's container name instead, like http://getme:8080, or give CookMe's container your local DNS server with --dns.")}}
+			"If it's a name only your home network knows, use getme's container name instead, like http://getme:8080, or give Grubmoire's container your local DNS server with --dns.")}}
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))

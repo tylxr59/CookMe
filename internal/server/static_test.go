@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -66,5 +67,23 @@ func TestStaticEncoding(t *testing.T) {
 	h.ServeHTTP(w, r)
 	if w.Code != 412 || w.Header().Get("Content-Length") != "" && w.Header().Get("Content-Length") != strconv.Itoa(w.Body.Len()) {
 		t.Fatalf("If-Match: %d %v (%d bytes)", w.Code, w.Header(), w.Body.Len())
+	}
+}
+
+func TestCookbookAppearance(t *testing.T) {
+	h := newHarness(t)
+	if body := h.status(h.client, "GET", "/setup", "", 200); !strings.Contains(body, `value="Grubmoire"`) {
+		t.Fatal("missing default cookbook name")
+	}
+	h.setup("name=Family+Recipes&access=open")
+	body := h.status(h.client, "GET", "/?recipe=toast", "", 200)
+	for _, fragment := range []string{`data-default-theme="grove"`, `<span>Family Recipes</span>`, `data-mode="light"`, `data-mode="dark"`, `data-mode="hollow"`} {
+		if !strings.Contains(body, fragment) {
+			t.Errorf("missing %s", fragment)
+		}
+	}
+	art := h.status(h.client, "GET", "/static/hollow.webp", "", 200)
+	if !strings.HasPrefix(art, "RIFF") || !strings.Contains(art, "WEBP") {
+		t.Error("Hollow artwork is missing from the embedded app")
 	}
 }

@@ -1,4 +1,4 @@
-{{define "title"}}Set up CookMe{{end}}
+{{define "title"}}Set up Grubmoire{{end}}
 {{define "content"}}
 <main class="page narrow">
     <header class="page-head">
@@ -7,7 +7,7 @@
         <h1>You're all set</h1>
         <p class="summary">{{.Name}} is ready to cook from.</p>
         {{- else}}
-        <h1>Welcome to CookMe</h1>
+        <h1>Welcome to Grubmoire</h1>
         <p class="summary">Three quick questions and your cookbook is ready.</p>
         {{- end}}
     </header>
@@ -25,7 +25,7 @@
         {{- if .Existing}}
         <p class="help">Found {{.Existing}} recipe{{if ne .Existing 1}}s{{end}} in your data folder.</p>
         {{- else}}
-        <p class="help">Add a recipe by importing it from a website, or copy Markdown recipe files into the <code>recipes</code> folder in CookMe's data directory.</p>
+        <p class="help">Add a recipe by importing it from a website, or copy Markdown recipe files into the <code>recipes</code> folder in Grubmoire's data directory.</p>
         {{- end}}
         <a class="btn primary wide" href="./">Open your cookbook</a>
     </section>
@@ -58,7 +58,7 @@
             </label>
             <label class="choice">
                 <input type="radio" name="access" value="private"{{if eq .Access "private"}} checked{{end}}>
-                <span><strong>Only people with an account</strong><small>Everyone signs in to see anything. Good if CookMe can be reached from the internet and your recipes are private.</small></span>
+                <span><strong>Only people with an account</strong><small>Everyone signs in to see anything. Good if Grubmoire can be reached from the internet and your recipes are private.</small></span>
             </label>
             <div class="reveal" data-when="account">
                 <p class="help">Create your account. You'll be the admin, and you can add everyone else in Settings.</p>

@@ -1,4 +1,4 @@
-// Package server serves the CookMe web app, its JSON API, recipe photos,
+// Package server serves the Grubmoire web app, its JSON API, recipe photos,
 // and the setup, sign-in, and settings pages.
 package server
 
@@ -28,6 +28,7 @@ import (
 
 // Themes are the color palettes people can pick. The first is the default.
 var Themes = []Theme{
+	{"grove", "Grove"},
 	{"ember", "Ember"},
 	{"basil", "Basil"},
 	{"saffron", "Saffron"},
@@ -198,7 +199,7 @@ func (s *Server) state(ctx context.Context) (state, error) {
 		getmeToken: settings[store.SettingGetmeToken],
 	}
 	if st.siteName == "" {
-		st.siteName = "CookMe"
+		st.siteName = "Grubmoire"
 	}
 	if !validTheme(st.theme) {
 		st.theme = Themes[0].ID
@@ -210,7 +211,7 @@ func (s *Server) getme(st state) *getme.Client {
 	return &getme.Client{BaseURL: st.getmeURL, Token: st.getmeToken, HTTP: s.GetmeHTTP}
 }
 
-// redirect sends a relative redirect so CookMe keeps working when a reverse
+// redirect sends a relative redirect so Grubmoire keeps working when a reverse
 // proxy serves it under a subpath. Every page lives at the top level.
 func redirect(w http.ResponseWriter, target string) {
 	w.Header().Set("Location", target)
@@ -269,7 +270,7 @@ func writeError(w http.ResponseWriter, err error) {
 		apiErr = apiError(400, "bad_request", "The request wasn't valid JSON.")
 	default:
 		log.Printf("error: %v", err)
-		apiErr = apiError(500, "server_error", "Something went wrong. Check CookMe's logs.")
+		apiErr = apiError(500, "server_error", "Something went wrong. Check Grubmoire's logs.")
 	}
 	writeJSON(w, apiErr.Status, map[string]any{"error": map[string]string{"code": apiErr.Code, "message": apiErr.Message}})
 }
@@ -303,7 +304,7 @@ func (s *Server) renderBytes(page string, data map[string]any) ([]byte, error) {
 
 func (s *Server) serverError(w http.ResponseWriter, err error) {
 	log.Printf("error: %v", err)
-	http.Error(w, "Something went wrong. Check the CookMe logs.", http.StatusInternalServerError)
+	http.Error(w, "Something went wrong. Check the Grubmoire logs.", http.StatusInternalServerError)
 }
 
 func clientIP(r *http.Request) string {

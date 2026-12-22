@@ -67,7 +67,7 @@ func alnum(c byte) bool {
 }
 
 // Store keeps recipes as Markdown files in Dir and their photos in
-// ImagesDir. Files can also be added or edited by hand while CookMe runs;
+// ImagesDir. Files can also be added or edited by hand while Grubmoire runs;
 // each read picks up changes by modification time.
 type Store struct {
 	Dir       string
@@ -190,7 +190,7 @@ func readDir(dir string) ([]os.DirEntry, error) {
 	return f.ReadDir(-1)
 }
 
-// bootID keeps ETags from one run of CookMe from matching another's.
+// bootID keeps ETags from one run of Grubmoire from matching another's.
 var bootID = func() string {
 	b := make([]byte, 6)
 	rand.Read(b)
@@ -302,7 +302,7 @@ func (s *Store) Create(r Recipe) (Recipe, error) {
 
 // Update replaces a recipe. version must match the file's current version,
 // unless it's empty. The slug, and so the URL, stays the same even if the
-// title changes. Frontmatter keys and sections CookMe doesn't know about are
+// title changes. Frontmatter keys and sections Grubmoire doesn't know about are
 // kept.
 func (s *Store) Update(slug string, r Recipe, version string) (Recipe, error) {
 	if !ValidSlug(slug) {
@@ -454,7 +454,7 @@ func (s *Store) write(r Recipe) (Recipe, error) {
 func writeAtomic(target string, data []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(target), ".tmp-*")
 	if errors.Is(err, fs.ErrPermission) {
-		return fmt.Errorf("%w: CookMe runs as user %d:%d and can't write to %s. "+
+		return fmt.Errorf("%w: Grubmoire runs as user %d:%d and can't write to %s. "+
 			"Give that folder to this user, or set PUID and PGID to its owner", err, os.Getuid(), os.Getgid(), filepath.Dir(target))
 	}
 	if err != nil {

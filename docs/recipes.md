@@ -3,7 +3,7 @@
 Each recipe is one Markdown file in the `recipes` folder. The file name,
 without `.md`, is the recipe's address: `marry-me-chicken.md` opens at
 `?recipe=marry-me-chicken`. Names use letters, digits, dots, dashes, and
-underscores. CookMe makes one from the title when you add a recipe in the
+underscores. Grubmoire makes one from the title when you add a recipe in the
 browser, and keeps it when you rename the recipe, so links don't break.
 
 ```markdown
@@ -83,7 +83,7 @@ In descriptions, ingredients, steps, and notes, `**bold**`, `*italic*`, and
 
 ## Editing by hand
 
-CookMe reads the folder on every page load, so new, edited, and deleted files
+Grubmoire reads the folder on every page load, so new, edited, and deleted files
 show up without a restart. If someone saves a recipe in the browser after
 you've changed its file, they're asked to reload first rather than overwriting
 your change.

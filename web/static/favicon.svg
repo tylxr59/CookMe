@@ -1,8 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="#b75a35"/>
-  <path d="M24 11c-3 3 3 5 0 8M32 9c-3 3 3 5 0 8M40 11c-3 3 3 5 0 8" fill="none" stroke="#ffe2cf" stroke-width="3" stroke-linecap="round"/>
-  <rect x="9" y="27" width="46" height="6" rx="3" fill="#fff8ef"/>
-  <path d="M13 33h38v10a10 10 0 0 1-10 10H23a10 10 0 0 1-10-10z" fill="#fff8ef"/>
-  <path d="M13 37H8M51 37h5" stroke="#fff8ef" stroke-width="4" stroke-linecap="round"/>
-  <path d="M20 41h24" stroke="#e7b79c" stroke-width="3" stroke-linecap="round"/>
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Grubmoire" fill="#c4a1ff">
+<rect fill="#100b18" width="64" height="64" rx="11"/>
+<g transform="translate(4 4) scale(.875)">
+<path d="M30 52C10 52 5 42 5 16Q32 19 30 47L14 27ZM34 52C54 52 59 42 59 16Q32 19 34 47L50 27Z"/>
+<path d="M5 41Q11 53 30.5 55V59Q20 53 5 54ZM59 41Q53 53 33.5 55V59Q44 53 59 54Z"/>
+<path opacity=".8" d="M0 46H2.8V56.5Q20 55.5 32 61.8Q44 55.5 61.2 56.5V46H64V60Q45 58.5 35 64H29Q19 58.5 0 60Z"/>
+<path fill="#adffd6" d="M32 0Q33 12 43 14Q33 15 32 27Q31 15 21 14Q31 12 32 0M46 2L50 8L46 12L42 8ZM16 6l3 4-3 4-3-4Z"/>
+</g>
 </svg>
