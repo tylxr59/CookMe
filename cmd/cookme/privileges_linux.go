@@ -12,10 +12,10 @@ import (
 // who should own the data.
 const defaultID = 65532
 
-// dropPrivileges runs CookMe as the owner of its data directory when the
+// dropPrivileges runs Grubmoire as the owner of its data directory when the
 // container starts as root. That makes bind mounts work without setup: on
 // Unraid, /mnt/user/appdata/cookme belongs to nobody:users (99:100), so
-// CookMe runs as 99:100. A directory owned by root, which Docker creates for
+// Grubmoire runs as 99:100. A directory owned by root, which Docker creates for
 // a new bind mount, is handed to the nonroot user. PUID and PGID override
 // both. The command-line tools go through this too, so `docker exec` can't
 // leave root-owned database files behind.
@@ -33,10 +33,10 @@ func dropPrivileges(dataDir string) error {
 	if uid == 0 {
 		return nil // explicitly asked to run as root
 	}
-	// Hand CookMe's own files to that user: the directory and the database
+	// Hand Grubmoire's own files to that user: the directory and the database
 	// with its WAL files. The recipe and photo folders are handed over too
 	// when someone else owns them, which happens when they're copied into a
-	// volume with `docker cp`, so CookMe can save into them. The files inside
+	// volume with `docker cp`, so Grubmoire can save into them. The files inside
 	// can stay as they are: saving replaces a file rather than writing to
 	// it. Anything else in the directory is left alone.
 	paths := []string{dataDir}

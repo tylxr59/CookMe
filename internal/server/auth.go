@@ -117,7 +117,7 @@ func (s *Server) api(need access, next func(http.ResponseWriter, *http.Request) 
 			return
 		}
 		if !info.setupDone {
-			writeError(w, apiError(503, "setup_required", "Finish setting up CookMe in a browser first"))
+			writeError(w, apiError(503, "setup_required", "Finish setting up Grubmoire in a browser first"))
 			return
 		}
 		if r.Method != http.MethodGet && !sameOrigin(r) {

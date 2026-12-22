@@ -29,7 +29,7 @@
     // Picking a theme previews it right away; Save keeps it.
     document.querySelectorAll('.theme-select input[name="theme"]').forEach(input => {
         input.addEventListener('change', () => {
-            if (window.CookMeTheme) window.CookMeTheme.preview(input.value);
+            if (window.GrubmoireTheme) window.GrubmoireTheme.preview(input.value);
         });
     });
 

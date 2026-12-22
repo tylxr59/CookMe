@@ -2,7 +2,7 @@
 
 ## Stack
 
-Single Go binary (no CGO, pure-Go `modernc.org/sqlite`) with vanilla ES modules embedded in the binary and no frontend build step. See [docs/architecture.md](docs/architecture.md) and [docs/recipes.md](docs/recipes.md) for deeper context.
+Grubmoire (formerly CookMe) is a single Go binary (no CGO, pure-Go `modernc.org/sqlite`) with vanilla ES modules embedded in the binary and no frontend build step. See [docs/architecture.md](docs/architecture.md) and [docs/recipes.md](docs/recipes.md) for deeper context.
 
 ## Commands
 
@@ -21,6 +21,7 @@ COOKME_TEST_RECIPES=./data/recipes go test -run RealRecipes ./internal/recipes
 
 ## Conventions and pitfalls
 
+- **Grubmoire is the product name; `cookme` stays in identifiers.** The image, binary, module path, `COOKME_*` variables, `cookme.db`, session cookie, and `cookme:` localStorage keys must not change, or upgrades break.
 - **Recipes never live in SQLite.** `cookme.db` holds only settings, accounts, and sessions; `recipes/*.md` on disk is always the source of truth.
 - **Lossless Markdown round-tripping.** Unknown frontmatter keys and extra Markdown sections must survive edits and saves untouched. Writes are atomic (temp file + rename) and guarded by a file-hash version check (`409` on conflict).
 - **Keep the frontend build-free.** Stick to plain JS modules; do not introduce a bundler or npm build pipeline.

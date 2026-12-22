@@ -12,6 +12,14 @@
         {{- end}}
     </header>
 
+    <section class="panel">
+        <h2>Appearance on this device</h2>
+        <label class="choice">
+            <input type="checkbox" id="follow-device">
+            <span><strong>Follow device setting</strong><small>Choosing Light, Dark, or Hollow in the cookbook turns this off for this browser.</small></span>
+        </label>
+    </section>
+
     {{- if .CanManage}}
     <section class="panel" id="site">
         <h2>Cookbook</h2>
@@ -34,7 +42,7 @@
                     </label>
                     {{- end}}
                 </div>
-                <small class="help">The whole cookbook uses this theme. Light or dark follows each device's setting.</small>
+                <small class="help">Light and Dark use this palette. Each browser can switch to Hollow or follow its device setting.</small>
             </fieldset>
             <div><button class="btn" type="submit">Save</button></div>
         </form>
@@ -212,7 +220,7 @@
     </form>
     {{- end}}
 
-    <p class="hint">CookMe {{.Version}} · {{.RecipeCount}} recipe{{if ne .RecipeCount 1}}s{{end}} · <a href="https://github.com/tylxr59/CookMe" target="_blank" rel="noreferrer">Help and source</a></p>
+    <p class="hint">Grubmoire {{.Version}} · {{.RecipeCount}} recipe{{if ne .RecipeCount 1}}s{{end}} · <a href="https://github.com/tylxr59/CookMe" target="_blank" rel="noreferrer">Help and source</a></p>
 </main>
 {{end}}
 {{define "scripts"}}

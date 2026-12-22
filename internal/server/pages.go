@@ -87,7 +87,7 @@ func (s *Server) setupPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, "setup", http.StatusOK, map[string]any{
-		"Name": "CookMe", "Access": "public", "Step": 1, "Existing": s.Recipes.Count(),
+		"Name": "Grubmoire", "Access": "public", "Step": 1, "Existing": s.Recipes.Count(),
 	})
 }
 

@@ -55,7 +55,7 @@ const (
 	quality   = 80
 )
 
-// namePattern matches photo names CookMe saves, so a name is always safe to
+// namePattern matches photo names Grubmoire saves, so a name is always safe to
 // use in a file name here.
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$`)
 

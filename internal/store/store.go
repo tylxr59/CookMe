@@ -1,4 +1,4 @@
-// Package store owns CookMe's SQLite database: instance settings, accounts,
+// Package store owns Grubmoire's SQLite database: instance settings, accounts,
 // and browser sessions. Recipes themselves are Markdown files; see package
 // recipes.
 package store
@@ -28,7 +28,7 @@ const (
 	SettingGetmeToken = "getme_token"
 )
 
-// Store wraps one SQLite connection. CookMe is one process with little data
+// Store wraps one SQLite connection. Grubmoire is one process with little data
 // here, so a single connection serializes every transaction.
 type Store struct {
 	db  *sql.DB
@@ -155,7 +155,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		return err
 	}
 	if version > len(migrations) {
-		return fmt.Errorf("database schema %d is newer than this CookMe (%d); upgrade CookMe", version, len(migrations))
+		return fmt.Errorf("database schema %d is newer than this Grubmoire (%d); upgrade Grubmoire", version, len(migrations))
 	}
 	for i := version; i < len(migrations); i++ {
 		if _, err := tx.ExecContext(ctx, migrations[i]); err != nil {

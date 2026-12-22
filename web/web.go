@@ -1,4 +1,4 @@
-// Package web holds the browser assets and page templates compiled into CookMe.
+// Package web holds the browser assets and page templates compiled into Grubmoire.
 package web
 
 import "embed"

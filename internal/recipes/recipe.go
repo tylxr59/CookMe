@@ -56,7 +56,7 @@ type Group struct {
 	Items   []string `json:"items"`
 }
 
-// Section is a "##" section CookMe doesn't otherwise understand, kept as
+// Section is a "##" section Grubmoire doesn't otherwise understand, kept as
 // written.
 type Section struct {
 	Heading string `json:"heading"`

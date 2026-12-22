@@ -1,10 +1,10 @@
-// The cookbook: gallery, recipe pages, and the editor, on one page. The view
+// The cookbook: recipe index, reader, and the editor, on one page. The view
 // follows the query string (?recipe=slug, ?edit=slug, ?new), so links from
-// earlier versions of the cookbook keep working and CookMe runs fine under a
+// earlier versions of the cookbook keep working and Grubmoire runs fine under a
 // reverse-proxy subpath.
 import { closeLucky, openLucky } from "./lucky.js";
 import {
-  api, cardSizes, confirmDialog, escapeHtml, formatTime, groupsToText, icon, imageMarkup, imageSrc, inline, prose,
+  api, confirmDialog, escapeHtml, formatTime, groupsToText, icon, imageMarkup, imageSrc, inline, prose,
   recipeUrl, storageGet, storageSet, textToGroups, toast
 } from "./util.js";
 
@@ -13,6 +13,7 @@ const app = document.getElementById("app");
 const siteName = boot.site.name;
 const compareTitles = new Intl.Collator(undefined, { sensitivity: "base" }).compare;
 const searchText = new WeakMap();
+const compact = window.matchMedia("(max-width: 660px)");
 const state = {
   recipes: boot.recipes || [],
   listETag: boot.listETag || "",
@@ -20,7 +21,7 @@ const state = {
   tag: "all",
   sortKey: "name",
   sortDir: "asc",
-  isShuffled: false,
+  shuffle: null,
   editorDirty: false,
   lastRefresh: Date.now()
 };
@@ -34,11 +35,12 @@ function params() {
   return new URLSearchParams(window.location.search);
 }
 
-function boardUrl(options = {}) {
+function boardUrl(options = {}, slug) {
   const search = new URLSearchParams();
+  if (slug) search.set("recipe", slug);
   if (options.query) search.set("q", options.query);
   if (options.tag && options.tag !== "all") search.set("tag", options.tag);
-  if (["time", "rating"].includes(options.sortKey)) search.set("sort", options.sortKey);
+  if (["time", "rating", "shuffle"].includes(options.sortKey)) search.set("sort", options.sortKey);
   if (options.sortDir && options.sortDir !== "asc") search.set("dir", options.sortDir);
   const query = search.toString();
   return query ? `?${query}` : "./";
@@ -96,6 +98,7 @@ window.addEventListener("beforeunload", (event) => {
 });
 
 function render() {
+  document.querySelector("dialog.cooking")?.close();
   closeLucky();
   closePopovers();
   teardown.forEach((fn) => fn());
@@ -111,24 +114,20 @@ function render() {
     if (!boot.canEdit) return renderSignInNeeded();
     const recipe = findRecipe(query.get("edit"));
     if (recipe) renderEditor(recipe);
-    else renderRecipe(null);
-  } else if (query.has("recipe")) {
-    renderRecipe(findRecipe(query.get("recipe")));
+    else renderBoard(query.get("edit"));
   } else {
     state.query = query.get("q") || "";
     state.tag = query.get("tag") || "all";
-    state.sortKey = ["name", "time", "rating"].includes(query.get("sort")) ? query.get("sort") : "name";
+    state.sortKey = ["time", "rating", "shuffle"].includes(query.get("sort")) ? query.get("sort") : "name";
     state.sortDir = query.get("dir") === "desc" ? "desc" : "asc";
-    state.isShuffled = false;
-    document.title = siteName;
-    renderBoard();
+    if (state.sortKey === "shuffle" && !state.shuffle) shuffleRecipes();
     rememberBoard();
+    renderBoard(query.get("recipe"));
   }
 }
 
-// The gallery link on other views returns to the last filters people used.
 function rememberBoard() {
-  storageSet("cookme:board", window.location.search || "./");
+  storageSet("cookme:board", boardUrl(state));
 }
 
 function findRecipe(slug) {
@@ -141,7 +140,7 @@ function renderSignInNeeded() {
     <main class="recipe-shell">
       <a class="back-link" href="./">${icon("back")} ${escapeHtml(siteName)}</a>
       <section class="empty-state"><h2>Sign in to add or change recipes</h2>
-        <div class="btn-row"><a class="btn primary" href="login" data-external>${icon("login")} Sign in</a></div>
+        <div class="btn-row"><a class="btn primary" href="login" data-external aria-label="Sign in">${icon("login")} Sign in</a></div>
       </section>
     </main>`;
 }
@@ -170,14 +169,17 @@ async function refresh() {
     const changed = data.recipes.length !== before.length ||
       data.recipes.some((recipe, i) => recipe.slug !== before[i].slug || recipe.version !== before[i].version);
     state.recipes = data.recipes;
-    // Only the gallery redraws on its own: a recipe page keeps its
-    // check-offs and screen lock, and the editor keeps what's typed.
+    // Avoid interrupting an explicitly opened recipe or an editing session.
     const onBoard = !["recipe", "edit", "new"].some((key) => params().has(key));
-    const busy = document.querySelector("[data-lucky-overlay], dialog[open], .popover:not([hidden])");
-    if (onBoard && !busy && changed) {
-      const scroll = window.scrollY;
+    const busy = document.querySelector('[data-lucky-overlay], dialog[open], .popover:not([hidden]), #wake-lock[aria-pressed="true"]');
+    if (onBoard && !busy && changed && !app.contains(document.activeElement)) {
+      const reader = document.getElementById("reader");
+      const scroll = compact.matches ? window.scrollY : reader.scrollTop;
       render();
-      window.scrollTo(0, scroll);
+      const next = document.getElementById("reader");
+      if (reader.dataset.slug === next.dataset.slug) {
+        (compact.matches ? window : next).scrollTo({ top: scroll, behavior: "instant" });
+      }
     }
   } catch (error) {
     /* offline or signed out: keep showing what we have */
@@ -236,7 +238,7 @@ function accountButton() {
     return `<a class="icon-btn" href="settings" data-external aria-label="Settings" title="Settings">${icon("settings")}</a>`;
   }
   if (!boot.user) {
-    return `<a class="btn" href="login" data-external>${icon("login")}<span class="btn-label">Sign in</span></a>`;
+    return `<a class="btn" href="login" data-external aria-label="Sign in">${icon("login")}<span class="btn-label">Sign in</span></a>`;
   }
   return `
     <div class="popover-anchor">
@@ -251,7 +253,7 @@ function accountButton() {
     </div>`;
 }
 
-// ---------- Gallery ----------
+// ---------- Cookbook ----------
 
 function allTags() {
   const seen = new Map();
@@ -269,7 +271,11 @@ function filteredRecipes() {
   const q = state.query.trim().toLowerCase();
   const words = q.split(/\s+/);
   return state.recipes.filter((recipe) => {
-    if (state.tag !== "all" && !hasTag(recipe, state.tag)) return false;
+    if (state.tag === ":favorites") {
+      if (!isFavorite(recipe)) return false;
+    } else if (state.tag !== "all" && !hasTag(recipe, state.tag)) {
+      return false;
+    }
     if (!q) return true;
     // Saves and refreshes replace recipe objects, invalidating their text.
     let haystack = searchText.get(recipe);
@@ -306,7 +312,9 @@ function compareNumbers(a, b, direction) {
 }
 
 function sortedRecipes(recipes) {
-  if (state.isShuffled) return recipes;
+  if (state.sortKey === "shuffle") {
+    return recipes.sort((a, b) => (state.shuffle.get(a.slug) ?? Infinity) - (state.shuffle.get(b.slug) ?? Infinity));
+  }
   const direction = state.sortDir === "desc" ? -1 : 1;
   return [...recipes].sort((a, b) => {
     const aValue = sortValue(a, state.sortKey);
@@ -319,102 +327,140 @@ function sortedRecipes(recipes) {
   });
 }
 
+// Keep the original list in server order for ETag refreshes.
 function shuffleRecipes() {
-  for (let index = state.recipes.length - 1; index > 0; index -= 1) {
-    const target = Math.floor(Math.random() * (index + 1));
-    [state.recipes[index], state.recipes[target]] = [state.recipes[target], state.recipes[index]];
+  const slugs = state.recipes.map(recipe => recipe.slug);
+  for (let i = slugs.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [slugs[i], slugs[j]] = [slugs[j], slugs[i]];
   }
+  state.shuffle = new Map(slugs.map((slug, i) => [slug, i]));
 }
 
-function sortDirectionIcon() {
-  return state.sortDir === "asc" ? icon("down") : icon("up");
-}
-
-function controls() {
-  const searchOpen = state.query ? " is-open has-value" : "";
-  const tagOpen = state.tag !== "all" ? " is-open has-value" : "";
-  const sortOpen = state.sortKey !== "name" || state.sortDir !== "asc" ? " is-open has-value" : "";
-  const sortLabel = state.sortDir === "asc" ? "Ascending" : "Descending";
+function recipeIndex() {
+  const options = [
+    ["name-asc", "Name A–Z"], ["name-desc", "Name Z–A"],
+    ["time-asc", "Shortest first"], ["time-desc", "Longest first"],
+    ["rating-desc", "Highest rated"], ["rating-asc", "Lowest rated"],
+    ["shuffle", "Shuffle"]
+  ];
+  const sort = state.sortKey === "shuffle" ? "shuffle" : `${state.sortKey}-${state.sortDir}`;
   const tags = allTags();
+  if (!["all", ":favorites"].includes(state.tag) && !tags.some(t => t.toLowerCase() === state.tag.toLowerCase())) tags.push(state.tag);
   return `
-    <div class="controls">
-      <button class="lucky-button" type="button" aria-label="Pick a random recipe" title="Pick a random recipe" id="lucky-recipes">${icon("dice")}</button>
-      <button class="shuffle-button" type="button" aria-label="Shuffle recipes" title="Shuffle recipes" id="shuffle-recipes">${icon("shuffle")}</button>
-      <div class="filter-control filter-control-search${searchOpen}" data-filter-control>
-        <button class="filter-toggle" type="button" aria-label="Search" title="Search (/)" aria-expanded="${state.query ? "true" : "false"}" aria-controls="recipe-search-panel" data-filter-toggle>${icon("search")}</button>
-        <label class="filter-panel" id="recipe-search-panel">
-          <span>Search</span>
-          <input id="recipe-search" type="search" value="${escapeHtml(state.query)}" placeholder="Recipe, ingredient, tag" autocomplete="off">
-        </label>
-      </div>
-      <div class="filter-control filter-control-tag${tagOpen}" data-filter-control>
-        <button class="filter-toggle" type="button" aria-label="Filter by tag" title="Filter by tag" aria-expanded="${state.tag !== "all" ? "true" : "false"}" aria-controls="recipe-tag-panel" data-filter-toggle>${icon("tag")}</button>
-        <label class="filter-panel" id="recipe-tag-panel">
-          <span>Tag</span>
-          <select id="recipe-tag">
+    <aside class="library no-print" aria-label="Recipes">
+      <label class="recipe-search">${icon("search")}
+        <input id="recipe-search" type="search" placeholder="Search recipes" aria-label="Search recipes, ingredients and tags" autocomplete="off" value="${escapeHtml(state.query)}">
+        <kbd>/</kbd>
+      </label>
+      <div class="library-tools">
+        <strong id="library-label"></strong>
+        <span id="recipe-count" aria-live="polite"></span>
+        <label class="filter" title="Filter by tag">${icon("tag")}
+          <select id="recipe-tag" aria-label="Filter by tag">
             <option value="all">All tags</option>
-            ${tags.map((tag) => `<option value="${escapeHtml(tag)}" ${state.tag.toLowerCase() === tag.toLowerCase() ? "selected" : ""}>${escapeHtml(tag)}</option>`).join("")}
+            <option value=":favorites" ${state.tag === ":favorites" ? "selected" : ""}>Favorites</option>
+            ${tags.map(t => `<option ${state.tag.toLowerCase() === t.toLowerCase() ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}
+          </select>
+        </label>
+        <label class="filter" title="Sort recipes">${icon("sort")}
+          <select id="recipe-sort" aria-label="Sort recipes">
+            ${options.map(([value, label]) => `<option value="${value}" ${sort === value ? "selected" : ""}>${label}</option>`).join("")}
           </select>
         </label>
       </div>
-      <div class="filter-control filter-control-sort${sortOpen}" data-filter-control>
-        <button class="filter-toggle" type="button" aria-label="Sort" title="Sort" aria-expanded="${sortOpen ? "true" : "false"}" aria-controls="recipe-sort-panel" data-filter-toggle>${icon("sort")}</button>
-        <div class="filter-panel sort-panel" id="recipe-sort-panel">
-          <span>Sort</span>
-          <select id="recipe-sort" aria-label="Sort recipes by">
-            <option value="name" ${state.sortKey === "name" ? "selected" : ""}>Name</option>
-            <option value="time" ${state.sortKey === "time" ? "selected" : ""}>Total time</option>
-            <option value="rating" ${state.sortKey === "rating" ? "selected" : ""}>Rating</option>
-          </select>
-          <button class="sort-direction" type="button" id="recipe-sort-direction" aria-label="Sort direction: ${sortLabel}" title="${sortLabel}">${sortDirectionIcon()}</button>
-        </div>
-      </div>
-    </div>`;
+      <nav class="recipe-index" aria-label="Recipe list"></nav>
+      ${boot.canEdit ? `<a class="btn new-recipe" href="?new" aria-label="New recipe" title="New recipe">${icon("plus")}<span>New recipe</span></a>` : ""}
+    </aside>`;
 }
 
-function ratingBadge(recipe) {
-  const rating = Number(recipe.rating);
-  if (!Number.isFinite(rating) || rating <= 0) return "";
-  if (rating >= 6) {
-    return `<span class="rating-badge is-special" aria-label="Rare special: better than five stars">&#10022; <span aria-hidden="true">&#9733;</span></span>`;
+function recipeEntry(recipe, active) {
+  const meta = [totalTime(recipe) ? formatTime(totalTime(recipe)) : "", recipe.servings ? `Serves ${escapeHtml(recipe.servings)}` : ""];
+  return `<a class="recipe-entry" href="${escapeHtml(boardUrl(state, recipe.slug))}" ${active ? 'aria-current="page"' : ""}>
+    <span class="card-image">${imageMarkup(recipe, "lazy", "54px")}</span>
+    <span><strong>${escapeHtml(recipe.title)}</strong><small>${meta.filter(Boolean).join(" &nbsp;·&nbsp; ")}</small></span>
+  </a>`;
+}
+
+// Only scroll the list. Resizing or switching themes must not move the reader.
+function revealSelection() {
+  const entry = app.querySelector(".recipe-entry[aria-current]");
+  if (!entry) return;
+  const list = entry.parentElement;
+  const box = list.getBoundingClientRect();
+  const item = entry.getBoundingClientRect();
+  if (compact.matches) {
+    // Match the strip's start snap point so it doesn't snap back to the previous item.
+    if (item.left < box.left || item.right > box.right) list.scrollLeft += item.left - box.left;
+  } else {
+    list.scrollTop += Math.min(0, item.top - box.top) + Math.max(0, item.bottom - box.bottom);
   }
-  return `<span class="rating-badge" aria-label="${rating} out of 5 stars">${rating} <span aria-hidden="true">&#9733;</span></span>`;
 }
 
-function servingCount(recipe) {
-  return recipe.servings ? String(recipe.servings) : "–";
+function renderBoard(slug) {
+  const previous = app.querySelector(".recipe-index");
+  const left = previous?.scrollLeft || 0;
+  const top = previous?.scrollTop || 0;
+  app.innerHTML = `<div class="cookbook">${recipeIndex()}<main class="reader" id="reader"></main></div>`;
+  renderResults(slug);
+  const index = app.querySelector(".recipe-index");
+  index.scrollTo(left, top);
+  revealSelection();
+
+  const search = document.getElementById("recipe-search");
+  const tag = document.getElementById("recipe-tag");
+  const sort = document.getElementById("recipe-sort");
+  function update() {
+    history.replaceState({ scroll: 0 }, "", boardUrl(state));
+    rememberBoard();
+    renderResults();
+    index.scrollTo(0, 0);
+  }
+  search.addEventListener("input", () => {
+    state.query = search.value;
+    update();
+  });
+  tag.addEventListener("change", () => {
+    state.tag = tag.value;
+    update();
+  });
+  sort.addEventListener("change", () => {
+    [state.sortKey, state.sortDir = "asc"] = sort.value.split("-");
+    if (state.sortKey === "shuffle") shuffleRecipes();
+    update();
+  });
 }
 
-function metaGrid(recipe) {
-  return `
-    <span><strong>${escapeHtml(servingCount(recipe))}</strong><small>serves</small></span>
-    <span><strong>${formatTime(recipe.prep_time)}</strong><small>prep</small></span>
-    <span><strong>${formatTime(recipe.cook_time)}</strong><small>cook</small></span>`;
+function renderResults(slug) {
+  const list = sortedRecipes(filteredRecipes());
+  const recipe = slug != null ? findRecipe(slug) : list[0];
+  const reader = document.getElementById("reader");
+  const index = app.querySelector(".recipe-index");
+  document.getElementById("library-label").textContent = state.tag === "all" ? "Recipes" : state.tag === ":favorites" ? "Favorites" : state.tag;
+  document.getElementById("recipe-count").textContent = list.length;
+  index.innerHTML = list.map(item => recipeEntry(item, item === recipe)).join("");
+  if (recipe && reader.dataset.slug === recipe.slug && reader.dataset.version === recipe.version) return;
+  teardown.forEach(fn => fn());
+  teardown = [];
+  reader.scrollTop = 0;
+  if (!recipe && slug == null) {
+    document.title = siteName;
+    delete reader.dataset.slug;
+    reader.innerHTML = emptyBoard();
+    return;
+  }
+  renderRecipe(recipe);
 }
 
-function recipeCard(recipe) {
-  return `
-    <a class="recipe-card" href="${recipeUrl(recipe)}">
-      <span class="card-image">${imageMarkup(recipe, "lazy", cardSizes)}${ratingBadge(recipe)}</span>
-      <span class="card-copy">
-        <strong>${escapeHtml(recipe.title)}</strong>
-        <small>${escapeHtml(recipe.description || "Open recipe")}</small>
-      </span>
-      <span class="card-meta">${metaGrid(recipe)}</span>
-    </a>`;
-}
-
-function topbar() {
-  const count = state.recipes.length;
-  return `
-    <header class="topbar">
-      <div class="topbar-start"><span class="topbar-count">${count} recipe${count === 1 ? "" : "s"}</span></div>
-      <div class="topbar-end">
-        ${boot.canEdit ? `<a class="btn primary" href="?new">${icon("plus")}<span class="btn-label">New recipe</span></a>` : ""}
-        ${accountButton()}
-      </div>
-    </header>`;
-}
+document.addEventListener("keydown", event => {
+  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.target.closest("input, textarea, select") ||
+      document.querySelector("dialog[open], [data-lucky-overlay]")) return;
+  const search = document.getElementById("recipe-search");
+  if (search) {
+    event.preventDefault();
+    search.focus();
+  }
+});
 
 function emptyBoard() {
   if (state.recipes.length) {
@@ -423,147 +469,9 @@ function emptyBoard() {
   }
   const add = boot.canEdit
     ? `<div class="btn-row"><a class="btn primary" href="?new">${icon("plus")} Add your first recipe</a></div>
-       <p>You can import one from a recipe website, or copy Markdown files into the <code>recipes</code> folder in CookMe's data directory.</p>`
+       <p>You can import one from a recipe website, or copy Markdown files into the <code>recipes</code> folder in Grubmoire's data directory.</p>`
     : "<p>Nobody has added any yet.</p>";
   return `<section class="empty-state"><h2>No recipes yet</h2>${add}</section>`;
-}
-
-function renderBoardResults() {
-  const recipes = sortedRecipes(filteredRecipes());
-  const grid = document.getElementById("card-grid");
-  if (!grid) return;
-  grid.innerHTML = recipes.map(recipeCard).join("");
-  document.getElementById("board-empty").innerHTML = recipes.length ? "" : emptyBoard();
-}
-
-function renderBoard() {
-  app.innerHTML = `
-    <main class="gallery-shell">
-      ${topbar()}
-      <section class="gallery-head">
-        <div><h1>${escapeHtml(siteName)}</h1></div>
-        ${state.recipes.length ? controls() : ""}
-      </section>
-      <section class="card-grid" id="card-grid" aria-label="Recipes"></section>
-      <div id="board-empty"></div>
-    </main>`;
-  bindControls();
-  renderBoardResults();
-}
-
-function bindControls() {
-  const search = document.getElementById("recipe-search");
-  const tag = document.getElementById("recipe-tag");
-  const sort = document.getElementById("recipe-sort");
-  const sortDirection = document.getElementById("recipe-sort-direction");
-  const controlsEl = document.querySelector(".controls");
-  if (!controlsEl) return;
-
-  function setOpen(control, open, focus = false) {
-    if (!control) return;
-    control.classList.toggle("is-open", open);
-    control.querySelector("[data-filter-toggle]")?.setAttribute("aria-expanded", String(open));
-    const field = control.querySelector("input, select");
-    if (open && focus && field) window.setTimeout(() => field.focus(), 120);
-  }
-
-  function hasValue(field) {
-    if (!field) return false;
-    if (field.id === "recipe-tag") return field.value !== "all";
-    if (field.id === "recipe-sort") return state.sortKey !== "name" || state.sortDir !== "asc";
-    return field.value.trim() !== "";
-  }
-
-  function updateUrl() {
-    history.replaceState(history.state, "", boardUrl(state));
-    rememberBoard();
-  }
-
-  function updateSortState() {
-    sort.closest("[data-filter-control]")?.classList.toggle("has-value", state.sortKey !== "name" || state.sortDir !== "asc");
-    const label = state.sortDir === "asc" ? "Ascending" : "Descending";
-    sortDirection.setAttribute("aria-label", `Sort direction: ${label}`);
-    sortDirection.title = label;
-    sortDirection.innerHTML = sortDirectionIcon();
-  }
-
-  controlsEl.querySelectorAll("[data-filter-toggle]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const control = button.closest("[data-filter-control]");
-      const open = !control.classList.contains("is-open");
-      setOpen(control, open, open);
-    });
-  });
-
-  controlsEl.querySelectorAll("input, select").forEach((field) => {
-    field.addEventListener("focus", () => setOpen(field.closest("[data-filter-control]"), true));
-    field.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape") return;
-      const control = field.closest("[data-filter-control]");
-      setOpen(control, false);
-      control.querySelector("[data-filter-toggle]")?.focus();
-    });
-  });
-
-  const closeIdle = (event) => {
-    if (controlsEl.contains(event.target)) return;
-    controlsEl.querySelectorAll("[data-filter-control]").forEach((control) => {
-      setOpen(control, hasValue(control.querySelector("input, select")));
-    });
-  };
-  document.addEventListener("click", closeIdle);
-  teardown.push(() => document.removeEventListener("click", closeIdle));
-
-  const slashToSearch = (event) => {
-    if (event.key !== "/" || event.target.closest("input, textarea, select") || document.querySelector("dialog[open], [data-lucky-overlay]")) return;
-    event.preventDefault();
-    setOpen(search.closest("[data-filter-control]"), true, true);
-  };
-  document.addEventListener("keydown", slashToSearch);
-  teardown.push(() => document.removeEventListener("keydown", slashToSearch));
-
-  search.addEventListener("input", () => {
-    state.query = search.value;
-    search.closest("[data-filter-control]")?.classList.toggle("has-value", Boolean(state.query.trim()));
-    updateUrl();
-    renderBoardResults();
-  });
-  tag.addEventListener("change", () => {
-    state.tag = tag.value;
-    tag.closest("[data-filter-control]")?.classList.toggle("has-value", state.tag !== "all");
-    updateUrl();
-    renderBoardResults();
-  });
-  sort.addEventListener("change", () => {
-    state.sortKey = sort.value;
-    state.isShuffled = false;
-    updateSortState();
-    updateUrl();
-    renderBoardResults();
-  });
-  sortDirection.addEventListener("click", () => {
-    state.isShuffled = false;
-    state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
-    updateSortState();
-    setOpen(sortDirection.closest("[data-filter-control]"), true);
-    updateUrl();
-    renderBoardResults();
-  });
-  document.getElementById("shuffle-recipes").addEventListener("click", () => {
-    shuffleRecipes();
-    state.sortKey = "name";
-    state.sortDir = "asc";
-    state.isShuffled = true;
-    sort.value = "name";
-    updateSortState();
-    setOpen(sort.closest("[data-filter-control]"), false);
-    updateUrl();
-    renderBoardResults();
-  });
-  document.getElementById("lucky-recipes").addEventListener("click", () => {
-    const pool = filteredRecipes();
-    openLucky(pool.length ? pool : state.recipes);
-  });
 }
 
 // ---------- Recipe page ----------
@@ -585,24 +493,16 @@ function groupsMarkup(groups, renderItem) {
   });
 }
 
-function starsMarkup(rating) {
-  if (!rating) return "";
-  if (rating >= 6) {
-    return `<div class="stars is-special" role="img" aria-label="Rare special: better than five stars">★★★★★ ✦</div>`;
-  }
-  const stars = Array.from({ length: 5 }, (_, i) => `<span class="${i < rating ? "" : "off"}">★</span>`).join("");
-  return `<div class="stars" role="img" aria-label="${rating} out of 5 stars">${stars}</div>`;
-}
-
 function recipeToolbar(recipe) {
-  const canWake = "wakeLock" in navigator;
   return `
     <nav class="recipe-toolbar" aria-label="Recipe actions">
-      <a class="back-link" href="${escapeHtml(currentBoardReturn())}">${icon("back")} ${escapeHtml(siteName)}</a>
+      <span class="overview">${icon("book")} Recipe overview</span>
       <span class="spacer"></span>
-      ${boot.getme ? `<button class="btn" type="button" id="send-getme">${icon("cart")}<span class="btn-label">Add to getme</span></button>` : ""}
-      ${canWake ? `<button class="btn" type="button" id="wake-lock" aria-pressed="false" title="Keep the screen on while you cook">${icon("sun")}<span class="btn-label">Keep screen on</span></button>` : ""}
-      ${boot.canEdit ? `<a class="btn" href="?edit=${encodeURIComponent(recipe.slug)}">${icon("edit")}<span class="btn-label">Edit</span></a>` : ""}
+      <button class="btn surprise" type="button" id="lucky-recipes" aria-label="Surprise me" title="Pick a random recipe">${icon("dice")}<span>Surprise me</span></button>
+      <button class="icon-btn" type="button" id="favorite" aria-pressed="${isFavorite(recipe)}" aria-label="Favorite" title="Favorite on this device">${icon("heart")}</button>
+      ${boot.getme ? `<button class="icon-btn" type="button" id="send-getme" aria-label="Add to getme" title="Add to getme">${icon("cart")}</button>` : ""}
+      ${"wakeLock" in navigator ? `<button class="icon-btn" type="button" id="wake-lock" aria-pressed="false" aria-label="Keep screen on" title="Keep screen on">${icon("sun")}</button>` : ""}
+      ${boot.canEdit ? `<a class="icon-btn" href="?edit=${encodeURIComponent(recipe.slug)}" aria-label="Edit recipe" title="Edit recipe">${icon("edit")}</a>` : ""}
       <div class="popover-anchor">
         <button class="icon-btn" type="button" data-popover aria-controls="recipe-menu" aria-expanded="false" aria-label="More" title="More">${icon("more")}</button>
         <div class="popover" id="recipe-menu" hidden>
@@ -614,21 +514,24 @@ function recipeToolbar(recipe) {
     </nav>`;
 }
 
-// The gallery link returns to the last filters people used.
+function isFavorite(recipe) {
+  return storageGet(`cookme:favorite:${recipe.slug}`) === true;
+}
+
 function currentBoardReturn() {
   return storageGet("cookme:board", "./") || "./";
 }
 
 function renderRecipe(recipe) {
+  const reader = document.getElementById("reader");
   if (!recipe) {
     document.title = `Recipe not found · ${siteName}`;
-    app.innerHTML = `
-      <main class="recipe-shell">
-        <nav class="recipe-toolbar"><a class="back-link" href="./">${icon("back")} ${escapeHtml(siteName)}</a></nav>
-        <section class="empty-state"><h2>Recipe not found</h2><p>It may have been renamed or deleted.</p></section>
-      </main>`;
+    reader.innerHTML = `<section class="empty-state"><h2>Recipe not found</h2><p>It may have been renamed or deleted.</p>
+      <a href="./">Show all recipes</a></section>`;
     return;
   }
+  reader.dataset.slug = recipe.slug;
+  reader.dataset.version = recipe.version;
   document.title = `${recipe.title} · ${siteName}`;
   const progress = storageGet(progressKey(recipe.slug), { i: [], d: [] });
   const ingredientGroups = groupsMarkup(recipe.ingredients, (item, index) => `
@@ -639,26 +542,28 @@ function renderRecipe(recipe) {
     recipe.notes ? `<h3>Notes</h3><div class="prose">${prose(recipe.notes)}</div>` : "",
     ...(recipe.sections || []).map((section) => `<h3>${inline(section.heading)}</h3><div class="prose">${prose(section.body)}</div>`)
   ].join("");
-  const source = recipe.source_url
-    ? `<a class="source-link" href="${escapeHtml(recipe.source_url)}" target="_blank" rel="noreferrer">Original source</a>`
-    : "";
-  const tags = recipe.tags.length
-    ? `<div class="chips">${recipe.tags.map((tag) => `<a class="chip" href="${boardUrl({ tag })}">${escapeHtml(tag)}</a>`).join("")}</div>`
-    : "<span></span>";
+  const tags = recipe.tags.map(tag => `<a href="${escapeHtml(boardUrl({ tag }))}">${escapeHtml(tag)}</a>`);
+  const rating = recipe.rating >= 6 ? "✦ ★" : recipe.rating ? `★ ${escapeHtml(recipe.rating)}` : "";
+  const hasSteps = recipe.directions.some(group => group.items.length);
 
-  app.innerHTML = `
-    <main class="recipe-shell">
+  reader.innerHTML = `
+    <article class="recipe-detail" id="recipe-detail">
       ${recipeToolbar(recipe)}
-      <article class="recipe-detail" id="recipe-detail">
+      <div class="recipe-hero">
         <div class="detail-media">${imageMarkup(recipe, "eager")}</div>
         <div class="detail-content">
-          <p class="eyebrow">Now cooking</p>
-          <h2>${escapeHtml(recipe.title)}</h2>
-          ${starsMarkup(recipe.rating)}
-          ${recipe.description ? `<div class="description">${prose(recipe.description)}</div>` : ""}
-          <div class="detail-meta">${metaGrid(recipe)}</div>
-          <div class="detail-actions">${tags}${source}</div>
+          <div class="recipe-tags"><span>${rating}</span>${tags.join(" · ")}</div>
+          <h1>${escapeHtml(recipe.title)}</h1>
+          ${recipe.description ? `<div class="description prose">${prose(recipe.description)}</div>` : ""}
         </div>
+      </div>
+      <div class="detail-meta">
+        <span>Prep<strong>${formatTime(recipe.prep_time)}</strong></span>
+        <span>Cook<strong>${formatTime(recipe.cook_time)}</strong></span>
+        <span>Serves<strong>${escapeHtml(recipe.servings || "–")}</strong></span>
+        ${hasSteps ? `<button class="btn primary no-print" id="start-cooking">${icon("play")}Start cooking</button>` : ""}
+      </div>
+      <div class="recipe-parts">
         <section class="ingredients" aria-labelledby="ingredients-title">
           <div class="section-head">
             <h3 id="ingredients-title">Ingredients</h3>
@@ -670,15 +575,72 @@ function renderRecipe(recipe) {
           <div class="section-head"><h3 id="directions-title">Directions</h3></div>
           ${directionGroups.map((g) => `${g.heading}<ol>${g.items}</ol>`).join("") || `<p class="help">No directions listed.</p>`}
         </section>
-        ${extras ? `<section class="notes">${extras}</section>` : ""}
-      </article>
-    </main>`;
+      </div>
+      ${extras ? `<section class="notes">${extras}</section>` : ""}
+      ${recipe.source_url ? `<a class="source-link" href="${escapeHtml(recipe.source_url)}" target="_blank" rel="noreferrer">Original source</a>` : ""}
+    </article>`;
 
   bindRecipe(recipe, progress);
   restoreRecipeScroll(recipe.slug);
 }
 
+// Keep the overview mounted so returning from a step preserves checkboxes,
+// wake lock and scroll position.
+function startCooking(recipe) {
+  const steps = recipe.directions.flatMap(group => group.items.map(item => ({ heading: group.heading, item })));
+  let index = 0;
+  const dialog = document.createElement("dialog");
+  dialog.className = "sheet cooking";
+  dialog.setAttribute("aria-labelledby", "cooking-title");
+  dialog.innerHTML = `
+    <header class="sheet-head"><h2 id="cooking-title">${escapeHtml(recipe.title)}</h2>
+      <button class="icon-btn" data-close aria-label="Back to recipe">${icon("close")}</button>
+    </header>
+    <div class="sheet-body" aria-live="polite"></div>
+    <footer class="sheet-foot">
+      <button class="btn" data-prev></button>
+      <span class="spacer"></span>
+      <button class="btn primary" data-next></button>
+    </footer>`;
+  const prev = dialog.querySelector("[data-prev]");
+  const next = dialog.querySelector("[data-next]");
+  function show() {
+    const step = steps[index];
+    const body = dialog.querySelector(".sheet-body");
+    body.innerHTML = `<progress value="${index + 1}" max="${steps.length}"></progress>
+      <p class="overview">Step ${index + 1} of ${steps.length} ${escapeHtml(step.heading)}</p>
+      <div class="prose">${prose(step.item)}</div>`;
+    body.scrollTop = 0;
+    prev.textContent = index ? "Previous" : "Recipe";
+    next.textContent = index === steps.length - 1 ? "Finish" : "Next step";
+  }
+  prev.onclick = () => { if (--index < 0) dialog.close(); else show(); };
+  next.onclick = () => { if (++index === steps.length) dialog.close(); else show(); };
+  dialog.querySelector("[data-close]").onclick = () => dialog.close();
+  dialog.onclose = () => dialog.remove();
+  show();
+  document.body.append(dialog);
+  dialog.showModal();
+  next.focus();
+}
+
+
 function bindRecipe(recipe, progress) {
+  document.getElementById("start-cooking")?.addEventListener("click", () => startCooking(recipe));
+  document.getElementById("lucky-recipes").addEventListener("click", () => {
+    const pool = filteredRecipes();
+    openLucky(pool.length ? pool : state.recipes);
+  });
+  const favorite = document.getElementById("favorite");
+  favorite.addEventListener("click", () => {
+    const on = !isFavorite(recipe);
+    storageSet(`cookme:favorite:${recipe.slug}`, on || null);
+    favorite.setAttribute("aria-pressed", String(on));
+    if (state.tag === ":favorites") {
+      history.replaceState(history.state, "", boardUrl(state));
+      renderResults();
+    }
+  });
   const reset = document.getElementById("reset-progress");
   const save = () => {
     storageSet(progressKey(recipe.slug), progress.i.length || progress.d.length ? progress : null);
@@ -719,22 +681,38 @@ function bindRecipe(recipe, progress) {
   document.getElementById("send-getme")?.addEventListener("click", () => openGetme(recipe, progress));
   bindWakeLock();
 
-  let ticking = false;
+  const reader = document.getElementById("reader");
+  let scrollTarget = compact.matches ? window : reader;
+  let frame;
   const onScroll = () => {
-    if (ticking) return;
-    ticking = true;
-    window.requestAnimationFrame(() => {
-      storageSet(scrollKey(recipe.slug), Math.round(window.scrollY) || null);
-      ticking = false;
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      const y = scrollTarget === window ? window.scrollY : reader.scrollTop;
+      storageSet(scrollKey(recipe.slug), Math.round(y) || null);
+      frame = null;
     });
   };
-  window.addEventListener("scroll", onScroll, { passive: true });
-  teardown.push(() => window.removeEventListener("scroll", onScroll));
+  scrollTarget.addEventListener("scroll", onScroll, { passive: true });
+  const resize = () => {
+    scrollTarget.removeEventListener("scroll", onScroll);
+    scrollTarget = compact.matches ? window : reader;
+    scrollTarget.addEventListener("scroll", onScroll, { passive: true });
+  };
+  compact.addEventListener("change", resize);
+  teardown.push(() => {
+    compact.removeEventListener("change", resize);
+    cancelAnimationFrame(frame);
+    scrollTarget.removeEventListener("scroll", onScroll);
+  });
 }
 
 function restoreRecipeScroll(slug) {
   const saved = Number(storageGet(scrollKey(slug), 0));
-  if (saved) window.requestAnimationFrame(() => window.setTimeout(() => window.scrollTo(0, saved), 80));
+  if (!saved || !params().has("recipe")) return;
+  const reader = document.getElementById("reader");
+  const target = compact.matches ? window : reader;
+  const frame = requestAnimationFrame(() => target.scrollTo({ top: saved, behavior: "instant" }));
+  teardown.push(() => cancelAnimationFrame(frame));
 }
 
 function bindWakeLock() {
@@ -776,6 +754,12 @@ function bindWakeLock() {
   });
 }
 
+function clearRecipeState(slug) {
+  storageSet(progressKey(slug), null);
+  storageSet(scrollKey(slug), null);
+  storageSet(`cookme:favorite:${slug}`, null);
+}
+
 async function deleteRecipe(recipe) {
   closePopovers();
   const ok = await confirmDialog({
@@ -789,8 +773,7 @@ async function deleteRecipe(recipe) {
     await api(`api/recipes/${encodeURIComponent(recipe.slug)}?version=${encodeURIComponent(recipe.version)}`, { method: "DELETE" });
     state.recipes = state.recipes.filter((r) => r.slug !== recipe.slug);
     state.listETag = "";
-    storageSet(progressKey(recipe.slug), null);
-    storageSet(scrollKey(recipe.slug), null);
+    clearRecipeState(recipe.slug);
     toast(`Deleted ${recipe.title}.`);
     navigate(currentBoardReturn(), { replace: true });
   } catch (error) {
@@ -894,7 +877,7 @@ function renderEditor(recipe) {
       ${isNew ? `
       <section class="panel import-panel" aria-labelledby="import-title">
         <h2 id="import-title">${icon("link")} Import from a website</h2>
-        <p class="help">Paste a link to a recipe page and CookMe fills in the form. Check it over, then save.</p>
+        <p class="help">Paste a link to a recipe page and Grubmoire fills in the form. Check it over, then save.</p>
         <form class="import-row" id="import-form">
           <input class="input" type="url" name="url" placeholder="https://www.example.com/best-lasagna" required aria-label="Recipe web address">
           <button class="btn primary" type="submit">Import</button>
@@ -1098,6 +1081,7 @@ function renderEditor(recipe) {
       state.recipes = state.recipes.filter((r) => r.slug !== original.slug);
       state.listETag = "";
       state.editorDirty = false;
+      clearRecipeState(original.slug);
       toast(`Deleted ${original.title}.`);
       navigate(currentBoardReturn(), { replace: true });
     } catch (error) {
@@ -1162,4 +1146,7 @@ function renderEditor(recipe) {
 
 // ---------- Start ----------
 
+document.getElementById("account").innerHTML = accountButton();
+window.addEventListener("resize", revealSelection);
+document.querySelector(".modes").addEventListener("click", () => requestAnimationFrame(revealSelection));
 render();
