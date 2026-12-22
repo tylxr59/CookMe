@@ -36,6 +36,8 @@ jobs:
         run: node --test tests/web.test.js
 
   docker:
+    # A release builds and publishes the real image right after the tests.
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
