@@ -19,6 +19,11 @@
 
 Grubmoire is a household cookbook that stores every recipe as a normal `.md` file in a folder you own. You can edit recipes in the browser or directly on disk, back them up anywhere, or throw them in git, while getting a fast UI built for phones and tablets in the kitchen.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/desktop-dark.webp">
+  <img src="docs/screenshots/desktop-light.webp" alt="Grubmoire on a desktop, with the recipe list beside an open chicken taco recipe" width="100%">
+</picture>
+
 ## Highlights
 
 - **Plain Markdown on disk.** One `.md` file per recipe; edits on disk show up right away without a restart. See [the recipe format](docs/recipes.md).
@@ -29,6 +34,20 @@ Grubmoire is a household cookbook that stores every recipe as a normal `.md` fil
 - **Search and lucky spinner.** Filter by tag, search titles and ingredients, or spin for a random dinner pick.
 - **getme integration.** Send recipe ingredients straight to a [getme](https://github.com/tylxr59/getme) shopping list.
 - **Flexible access.** Leave it open, allow public browsing with sign-in to edit, or require accounts for everything.
+
+## Screenshots
+
+The Hollow theme:
+
+<img src="docs/screenshots/desktop-hollow.webp" alt="The same recipe in the purple and black Hollow theme, with a moonlit village across the header" width="100%">
+
+On a phone:
+
+<p align="center">
+  <img src="docs/screenshots/mobile-recipe.webp" alt="A recipe on a phone, with the swipeable recipe strip above it" width="32%">
+  <img src="docs/screenshots/mobile-cooking.webp" alt="Cooking mode showing step 2 of 5" width="32%">
+  <img src="docs/screenshots/mobile-hollow.webp" alt="A ramen recipe on a phone in the Hollow theme" width="32%">
+</p>
 
 ## Quick start
 

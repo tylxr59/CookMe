@@ -678,6 +678,13 @@ body:has(.masthead) {
   text-overflow: ellipsis;
 }
 
+/* Room for the last letter (tight letter-spacing) and Hollow's glow, which
+   overflow: hidden would cut off. */
+.wordmark span {
+  padding: 24px;
+  margin: -24px;
+}
+
 .book-mark {
   flex: none;
   width: 1.17em;
