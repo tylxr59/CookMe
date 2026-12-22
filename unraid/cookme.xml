@@ -2,16 +2,16 @@
 <Container version="2">
   <Name>cookme</Name>
   <Repository>ghcr.io/tylxr59/cookme:latest</Repository>
-  <Registry>https://github.com/tylxr59/CookMe/pkgs/container/cookme</Registry>
+  <Registry>https://github.com/tylxr59/Grubmoire/pkgs/container/cookme</Registry>
   <Network>bridge</Network>
   <Privileged>false</Privileged>
-  <Support>https://github.com/tylxr59/CookMe/issues</Support>
-  <Project>https://github.com/tylxr59/CookMe</Project>
+  <Support>https://github.com/tylxr59/Grubmoire/issues</Support>
+  <Project>https://github.com/tylxr59/Grubmoire</Project>
   <Overview>A self-hosted cookbook that keeps every recipe as a Markdown file. Import recipes from websites, cook with step check-offs, send ingredients to a getme shopping list, and choose who can see and edit. Open the WebUI after starting to run the setup wizard.</Overview>
   <Category>Productivity: Tools:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
-  <TemplateURL>https://raw.githubusercontent.com/tylxr59/CookMe/main/unraid/cookme.xml</TemplateURL>
-  <Icon>https://raw.githubusercontent.com/tylxr59/CookMe/main/web/static/icon.png</Icon>
+  <TemplateURL>https://raw.githubusercontent.com/tylxr59/Grubmoire/main/unraid/cookme.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/tylxr59/Grubmoire/main/web/static/icon.png</Icon>
   <ExtraParams/>
   <PostArgs/>
   <Config Name="WebUI port" Target="8080" Default="8080" Mode="tcp" Description="Port to open Grubmoire on." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
