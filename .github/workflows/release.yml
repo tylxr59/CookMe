@@ -31,7 +31,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          # Image names must be lowercase; the repository is CookMe.
+          # Image names must be lowercase; this one keeps the old name so upgrades work.
           images: ghcr.io/${{ github.repository_owner }}/cookme
           tags: |
             type=semver,pattern={{version}}

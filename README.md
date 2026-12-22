@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/tylxr59/CookMe/releases/latest">Latest release</a> ·
-  <a href="https://github.com/tylxr59/CookMe/pkgs/container/cookme">Docker image</a> ·
+  <a href="https://github.com/tylxr59/Grubmoire/releases/latest">Latest release</a> ·
+  <a href="https://github.com/tylxr59/Grubmoire/pkgs/container/cookme">Docker image</a> ·
   <a href="docs/recipes.md">Recipe format</a> ·
   <a href="LICENSE">MIT License</a>
 </p>
@@ -32,9 +32,9 @@ Grubmoire is a household cookbook that stores every recipe as a normal `.md` fil
 
 ## Quick start
 
-Grubmoire was called CookMe before 1.2. The image, binary, environment variables, and data directory keep the `cookme` name, so existing installs upgrade in place and keep their saved cookbook name, which you can change in Settings.
+Already running CookMe? See [Upgrading from CookMe](#upgrading-from-cookme).
 
-Open `http://your-server:8080` after starting to run the setup wizard (no config files or environment variables required). Standalone binaries for Linux, macOS, and Windows are also attached to every [release](https://github.com/tylxr59/CookMe/releases/latest).
+Open `http://your-server:8080` after starting to run the setup wizard (no config files or environment variables required). Standalone binaries for Linux, macOS, and Windows are also attached to every [release](https://github.com/tylxr59/Grubmoire/releases/latest).
 
 ### Docker
 
@@ -49,7 +49,7 @@ docker run -d --name cookme --restart unless-stopped \
 Uses the [`compose.yaml`](compose.yaml) in this repo:
 
 ```sh
-curl -O https://raw.githubusercontent.com/tylxr59/CookMe/main/compose.yaml
+curl -O https://raw.githubusercontent.com/tylxr59/Grubmoire/main/compose.yaml
 docker compose up -d
 ```
 
@@ -59,10 +59,27 @@ Download the template from the Unraid terminal:
 
 ```sh
 wget -O /boot/config/plugins/dockerMan/templates-user/my-cookme.xml \
-  https://raw.githubusercontent.com/tylxr59/CookMe/main/unraid/cookme.xml
+  https://raw.githubusercontent.com/tylxr59/Grubmoire/main/unraid/cookme.xml
 ```
 
 Then go to **Docker → Add Container**, choose **cookme** from the **Template** dropdown, and click **Apply**.
+
+## Upgrading from CookMe
+
+CookMe was renamed Grubmoire in 1.2.0. Existing installs upgrade in place with no data migration: pull the new image and recreate the container with the same settings and data volume.
+
+Do not rename existing `cookme` identifiers. The image (`ghcr.io/tylxr59/cookme`), `cookme` binary and command, `COOKME_ADDR` and `COOKME_DATA_DIR`, `cookme.db`, `/data` layout, container and volume names, and recipe links (`?recipe=...`) did not change; pointing at a renamed or new volume starts an empty cookbook.
+
+- **Docker Compose:** Run `docker compose pull && docker compose up -d`.
+- **Docker:** Run `docker pull ghcr.io/tylxr59/cookme:latest` and `docker rm -f cookme`, then run your original `docker run` command again with the same `-v` data volume or folder. If you used the [Quick start](#docker) command, your data is in the `cookme-data` volume, which removing the container does not delete.
+- **Unraid:** Use the normal container update. The existing template keeps working and its appdata path stays `/mnt/user/appdata/cookme`.
+- **Standalone binary:** Replace the binary with the new one from the [releases page](https://github.com/tylxr59/Grubmoire/releases/latest) (still named `cookme-<version>-<os>-<arch>`).
+
+What you may notice:
+
+- **Cookbook name:** Saved names are kept, so a cookbook named "CookMe" stays CookMe until an admin changes it in **Settings → Cookbook**.
+- **Color palette:** The default palette changed from Ember to Grove (green). Cookbooks that never saved a palette switch to Grove; Ember is still available in **Settings → Cookbook**.
+- **GitHub links and clones:** Old GitHub links redirect. If you have a git clone, update its remote with `git remote set-url origin https://github.com/tylxr59/Grubmoire.git`.
 
 ## Your recipes and getme
 

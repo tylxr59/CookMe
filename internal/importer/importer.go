@@ -37,7 +37,7 @@ const maxPage = 8 << 20
 // anything that claims to be a browser but doesn't act like one.
 var userAgents = []string{
 	"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
-	"Mozilla/5.0 (compatible; Grubmoire/1.0; +https://github.com/tylxr59/CookMe)",
+	"Mozilla/5.0 (compatible; Grubmoire/1.0; +https://github.com/tylxr59/Grubmoire)",
 }
 
 // Draft is an imported recipe that hasn't been saved yet. ImageURL is the
