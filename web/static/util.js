@@ -34,6 +34,26 @@ export function imageMarkup(recipe, loading = "lazy", sizes = "") {
   return `<img src="${escapeHtml(src)}"${srcset} alt="" loading="${loading}" decoding="async">`;
 }
 
+// cardSizes is about how wide a card in the recipe browser is: half a phone,
+// otherwise a column of the grid.
+export const cardSizes = "(max-width: 660px) 50vw, 350px";
+
+// tagGroups counts how many recipes use each tag, ignoring case. A long list
+// is split, with the tags people use most first.
+export function tagGroups(recipes) {
+  const tags = new Map();
+  recipes.forEach((recipe) => new Set(recipe.tags.map((tag) => tag.toLowerCase())).forEach((key) => {
+    const name = tags.get(key)?.[0] ?? recipe.tags.find((tag) => tag.toLowerCase() === key);
+    tags.set(key, [name, (tags.get(key)?.[1] || 0) + 1]);
+  }));
+  const all = [...tags.values()].sort((a, b) => a[0].localeCompare(b[0]));
+  if (all.length <= 12) return { popular: [], more: all };
+  return {
+    popular: all.filter(([, count]) => count >= 3).sort((a, b) => b[1] - a[1]),
+    more: all.filter(([, count]) => count < 3)
+  };
+}
+
 export function formatTime(minutes) {
   const value = Number(minutes);
   if (!value) return "–";
@@ -112,6 +132,8 @@ const ICONS = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.9 4.9 1.4 1.4"/><path d="m17.7 17.7 1.4 1.4"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m4.9 19.1 1.4-1.4"/><path d="m17.7 6.3 1.4-1.4"/>',
   print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>',
   file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>',
+  expand: '<path d="m7 10 5 5 5-5"/>',
+  sidebar: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9.5 4v16"/>',
   back: '<path d="m15 6-6 6 6 6"/>',
   more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
   upload: '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',

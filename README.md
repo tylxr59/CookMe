@@ -21,14 +21,14 @@ Grubmoire is a household cookbook that stores every recipe as a normal `.md` fil
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/desktop-dark.webp">
-  <img src="docs/screenshots/desktop-light.webp" alt="Grubmoire on a desktop, with the recipe list beside an open chicken taco recipe" width="100%">
+  <img src="docs/screenshots/desktop-light.webp" alt="Grubmoire on a desktop, showing recipes as a grid of photo cards" width="100%">
 </picture>
 
 ## Highlights
 
 - **Plain Markdown on disk.** One `.md` file per recipe; edits on disk show up right away without a restart. See [the recipe format](docs/recipes.md).
 - **Web import.** Paste a recipe URL to pull the ingredients, steps, and photo automatically.
-- **Recipe library.** Browse beside the open recipe on desktop or swipe through the recipe strip on mobile. Use the heart to save favorites in your browser and find them under the tag filter.
+- **Recipe browser.** Every recipe in a grid of photos on any screen, with search, tags, and sorting. On tablets and desktops the list stays beside an open recipe, or hide it to give the recipe the full width. Use the heart to save favorites in your browser and find them under the tag filter.
 - **Appearance.** Use the sun, moon, or ghost to choose Light, Dark, or Hollow. The browser follows the device until you pick a mode. Settings lets you restore that behavior.
 - **Cooking mode.** Choose Start cooking for one step at a time. You can also check off ingredients and steps, keep the screen awake, or print a clean copy.
 - **Search and lucky spinner.** Filter by tag, search titles and ingredients, or spin for a random dinner pick.
@@ -37,6 +37,10 @@ Grubmoire is a household cookbook that stores every recipe as a normal `.md` fil
 
 ## Screenshots
 
+An open recipe, with the list beside it:
+
+<img src="docs/screenshots/desktop-recipe.webp" alt="A chicken taco recipe open beside the recipe list" width="100%">
+
 The Hollow theme:
 
 <img src="docs/screenshots/desktop-hollow.webp" alt="The same recipe in the purple and black Hollow theme, with a moonlit village across the header" width="100%">
@@ -44,9 +48,10 @@ The Hollow theme:
 On a phone:
 
 <p align="center">
-  <img src="docs/screenshots/mobile-recipe.webp" alt="A recipe on a phone, with the swipeable recipe strip above it" width="32%">
-  <img src="docs/screenshots/mobile-cooking.webp" alt="Cooking mode showing step 2 of 5" width="32%">
-  <img src="docs/screenshots/mobile-hollow.webp" alt="A ramen recipe on a phone in the Hollow theme" width="32%">
+  <img src="docs/screenshots/mobile-browse.webp" alt="The recipe grid on a phone, two cards across" width="24%">
+  <img src="docs/screenshots/mobile-recipe.webp" alt="A recipe filling the page on a phone" width="24%">
+  <img src="docs/screenshots/mobile-cooking.webp" alt="Cooking mode showing step 2 of 5" width="24%">
+  <img src="docs/screenshots/mobile-hollow.webp" alt="A ramen recipe on a phone in the Hollow theme" width="24%">
 </p>
 
 ## Quick start

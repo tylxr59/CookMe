@@ -83,7 +83,7 @@ access as browsing.
 
 ## Browser
 
-The cookbook is one page whose view follows the query string: the recipe index and reader at
+The cookbook is one page whose view follows the query string: the recipe browser at
 `./`, a recipe at `?recipe=slug`, the editor at `?edit=slug` or `?new`. That
 keeps links from the original PHP version working and keeps every URL
 relative, so a reverse-proxy subpath works. Recipes are embedded in the page
@@ -95,8 +95,12 @@ list with the ETag from that block, so an unchanged list costs a `304`.
   the browser’s Light, Dark, or Hollow preference before the page paints.
   Light and Dark follow the device by default. Hollow overrides the palette. Loaded in
   `<head>` on every page.
-- `web/static/app.js`: routing, the recipe index, reader, cooking steps, the editor, and
-  the getme dialog.
+- `web/static/app.js`: routing, the recipe browser, reader, cooking steps, the
+  editor, and the getme dialog. Above 660px an open recipe has the recipe list
+  beside it, which can be hidden (remembered per browser); on phones it fills
+  the page. The search, tag, and sort in the
+  query string (`?q=`, `?tag=`, `?sort=`, `?dir=`) are shared by the browser
+  and the list, and the way back to the browser keeps them and your place.
 - `web/static/lucky.js`: the lucky spinner.
 - `web/static/util.js`: escaping, the small Markdown renderer, API calls, and
   the editor's text format. Tested in `tests/web.test.js`.

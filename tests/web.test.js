@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  escapeHtml, formatTime, groupsToText, imageMarkup, imageSrc, inline, prose, recipeUrl, textToGroups
+  escapeHtml, formatTime, groupsToText, imageMarkup, imageSrc, inline, prose, recipeUrl, tagGroups, textToGroups
 } from "../web/static/util.js";
 
 test("escapeHtml escapes markup", () => {
@@ -30,6 +30,19 @@ test("imageMarkup offers smaller copies of local photos only", () => {
   assert.match(card, /src="images\/a%2C%20b\.jpg"/);
   assert.doesNotMatch(imageMarkup({ image: "images/a.jpg" }, "eager"), /srcset/);
   assert.doesNotMatch(imageMarkup({ image: "https://example.com/x.jpg" }, "lazy", "240px"), /srcset/);
+});
+
+test("tagGroups counts recipes per tag and splits only a long list", () => {
+  const short = [{ tags: ["Pasta", "dinner"] }, { tags: ["pasta", "PASTA"] }, { tags: [] }];
+  assert.deepEqual(tagGroups(short), { popular: [], more: [["dinner", 1], ["Pasta", 2]] });
+  const long = [
+    { tags: ["beef", "dinner", ...Array.from({ length: 12 }, (_, i) => `t${String(i).padStart(2, "0")}`)] },
+    ...Array.from({ length: 3 }, () => ({ tags: ["dinner", "beef"] })), { tags: ["dinner"] }
+  ];
+  const { popular, more } = tagGroups(long);
+  assert.deepEqual(popular, [["dinner", 5], ["beef", 4]]);
+  assert.equal(more.length, 12);
+  assert.deepEqual(tagGroups([]), { popular: [], more: [] });
 });
 
 test("imageSrc points at the images folder or a web address", () => {
