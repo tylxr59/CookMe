@@ -1,11 +1,11 @@
-// The cookbook: recipe index, reader, and the editor, on one page. The view
+// The cookbook: recipe browser, reader, and the editor, on one page. The view
 // follows the query string (?recipe=slug, ?edit=slug, ?new), so links from
 // earlier versions of the cookbook keep working and Grubmoire runs fine under a
 // reverse-proxy subpath.
 import { closeLucky, openLucky } from "./lucky.js";
 import {
-  api, confirmDialog, escapeHtml, formatTime, groupsToText, icon, imageMarkup, imageSrc, inline, prose,
-  recipeUrl, storageGet, storageSet, textToGroups, toast
+  api, cardSizes, confirmDialog, escapeHtml, formatTime, groupsToText, icon, imageMarkup, imageSrc, inline, prose,
+  recipeUrl, storageGet, storageSet, tagGroups, textToGroups, toast
 } from "./util.js";
 
 const boot = JSON.parse(document.getElementById("boot").textContent);
@@ -22,6 +22,9 @@ const state = {
   sortKey: "name",
   sortDir: "asc",
   shuffle: null,
+  // The recipe last opened, and where the browser was when it was left.
+  opened: null,
+  browse: null,
   editorDirty: false,
   lastRefresh: Date.now()
 };
@@ -46,7 +49,7 @@ function boardUrl(options = {}, slug) {
   return query ? `?${query}` : "./";
 }
 
-async function navigate(href, { replace = false } = {}) {
+async function navigate(href, { replace = false, back = false } = {}) {
   if (state.editorDirty) {
     const leave = await confirmDialog({
       title: "Discard your changes?",
@@ -58,11 +61,27 @@ async function navigate(href, { replace = false } = {}) {
     state.editorDirty = false;
   }
   const target = new URL(href, window.location.href);
+  if (app.querySelector(".browse")) state.browse = { search: window.location.search, scroll: window.scrollY };
   history.replaceState({ ...(history.state || {}), scroll: window.scrollY }, "");
   if (replace) history.replaceState({ scroll: 0 }, "", target);
   else history.pushState({ scroll: 0 }, "", target);
   render();
-  window.scrollTo(0, 0);
+  if (back && state.browse) returnToCard(state.browse.search === target.search ? state.browse.scroll : 0);
+  else window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+// Back in the browser, pick up where people left off: the same place, with
+// the recipe they were just reading in view and focused.
+function returnToCard(scroll) {
+  window.scrollTo({ top: scroll, behavior: "instant" });
+  const card = state.opened && app.querySelector(`.recipe-card[data-slug="${CSS.escape(state.opened)}"]`);
+  if (!card) return;
+  card.focus({ preventScroll: true });
+  const bar = app.querySelector(".browse-bar");
+  const top = getComputedStyle(bar).position === "sticky" ? bar.getBoundingClientRect().bottom : 0;
+  const box = card.getBoundingClientRect();
+  if (box.bottom < top || box.top > window.innerHeight) card.scrollIntoView({ block: "center", behavior: "instant" });
+  else if (box.top < top) window.scrollBy({ top: box.top - top - 14, behavior: "instant" });
 }
 
 document.addEventListener("click", (event) => {
@@ -76,7 +95,7 @@ document.addEventListener("click", (event) => {
     return;
   }
   event.preventDefault();
-  navigate(url.href);
+  navigate(url.href, { back: link.matches(".all-recipes") });
 });
 
 window.addEventListener("popstate", (event) => {
@@ -87,7 +106,10 @@ window.addEventListener("popstate", (event) => {
   state.editorDirty = false;
   render();
   const scroll = event.state?.scroll || 0;
-  window.requestAnimationFrame(() => window.scrollTo(0, scroll));
+  window.requestAnimationFrame(() => {
+    if (app.querySelector(".browse")) returnToCard(scroll);
+    else window.scrollTo({ top: scroll, behavior: "instant" });
+  });
 });
 
 window.addEventListener("beforeunload", (event) => {
@@ -169,17 +191,16 @@ async function refresh() {
     const changed = data.recipes.length !== before.length ||
       data.recipes.some((recipe, i) => recipe.slug !== before[i].slug || recipe.version !== before[i].version);
     state.recipes = data.recipes;
-    // Avoid interrupting an explicitly opened recipe or an editing session.
-    const onBoard = !["recipe", "edit", "new"].some((key) => params().has(key));
-    const busy = document.querySelector('[data-lucky-overlay], dialog[open], .popover:not([hidden]), #wake-lock[aria-pressed="true"]');
-    if (onBoard && !busy && changed && !app.contains(document.activeElement)) {
-      const reader = document.getElementById("reader");
-      const scroll = compact.matches ? window.scrollY : reader.scrollTop;
+    // Only the browser redraws on its own: an open recipe keeps its
+    // check-offs and screen lock, and the editor keeps what's typed.
+    const busy = document.querySelector("[data-lucky-overlay], dialog[open], .popover:not([hidden])") ||
+      document.activeElement?.matches("input, select");
+    if (app.querySelector(".browse") && !busy && changed) {
+      const scroll = window.scrollY;
+      const focused = document.activeElement?.dataset.slug;
       render();
-      const next = document.getElementById("reader");
-      if (reader.dataset.slug === next.dataset.slug) {
-        (compact.matches ? window : next).scrollTo({ top: scroll, behavior: "instant" });
-      }
+      window.scrollTo({ top: scroll, behavior: "instant" });
+      if (focused) app.querySelector(`.recipe-card[data-slug="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     }
   } catch (error) {
     /* offline or signed out: keep showing what we have */
@@ -256,11 +277,8 @@ function accountButton() {
 // ---------- Cookbook ----------
 
 function allTags() {
-  const seen = new Map();
-  state.recipes.forEach((recipe) => recipe.tags.forEach((tag) => {
-    if (!seen.has(tag.toLowerCase())) seen.set(tag.toLowerCase(), tag);
-  }));
-  return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  const { popular, more } = tagGroups(state.recipes);
+  return [...popular, ...more].map(([tag]) => tag).sort((a, b) => a.localeCompare(b));
 }
 
 function hasTag(recipe, tag) {
@@ -337,85 +355,43 @@ function shuffleRecipes() {
   state.shuffle = new Map(slugs.map((slug, i) => [slug, i]));
 }
 
-function recipeIndex() {
-  const options = [
+// ---------- Search, tag and sort, shared by the browser and the sidebar ----------
+
+function searchField() {
+  return `
+    <label class="recipe-search">${icon("search")}
+      <input id="recipe-search" type="search" placeholder="Search recipes" aria-label="Search recipes, ingredients and tags" autocomplete="off" value="${escapeHtml(state.query)}">
+      <kbd>/</kbd>
+    </label>`;
+}
+
+function tagOptions() {
+  const { popular, more } = tagGroups(state.recipes);
+  const favorites = state.recipes.filter(isFavorite).length;
+  const selected = state.tag.toLowerCase();
+  const option = ([tag, count]) => `<option value="${escapeHtml(tag)}" ${tag.toLowerCase() === selected ? "selected" : ""}>${escapeHtml(tag.charAt(0).toUpperCase() + tag.slice(1))} (${count})</option>`;
+  const known = ["all", ":favorites"].includes(state.tag) || [...popular, ...more].some(([tag]) => tag.toLowerCase() === selected);
+  return `
+    <option value="all">All tags</option>
+    <option value=":favorites" ${state.tag === ":favorites" ? "selected" : ""}>Favorites${favorites ? ` (${favorites})` : ""}</option>
+    ${known ? "" : option([state.tag, 0])}
+    ${popular.length ? `<optgroup label="Popular">${popular.map(option).join("")}</optgroup><optgroup label="More tags">${more.map(option).join("")}</optgroup>` : more.map(option).join("")}`;
+}
+
+function sortOptions() {
+  const sort = state.sortKey === "shuffle" ? "shuffle" : `${state.sortKey}-${state.sortDir}`;
+  return [
     ["name-asc", "Name A–Z"], ["name-desc", "Name Z–A"],
     ["time-asc", "Shortest first"], ["time-desc", "Longest first"],
     ["rating-desc", "Highest rated"], ["rating-asc", "Lowest rated"],
     ["shuffle", "Shuffle"]
-  ];
-  const sort = state.sortKey === "shuffle" ? "shuffle" : `${state.sortKey}-${state.sortDir}`;
-  const tags = allTags();
-  if (!["all", ":favorites"].includes(state.tag) && !tags.some(t => t.toLowerCase() === state.tag.toLowerCase())) tags.push(state.tag);
-  return `
-    <aside class="library no-print" aria-label="Recipes">
-      <label class="recipe-search">${icon("search")}
-        <input id="recipe-search" type="search" placeholder="Search recipes" aria-label="Search recipes, ingredients and tags" autocomplete="off" value="${escapeHtml(state.query)}">
-        <kbd>/</kbd>
-      </label>
-      <div class="library-tools">
-        <strong id="library-label"></strong>
-        <span id="recipe-count" aria-live="polite"></span>
-        <label class="filter" title="Filter by tag">${icon("tag")}
-          <select id="recipe-tag" aria-label="Filter by tag">
-            <option value="all">All tags</option>
-            <option value=":favorites" ${state.tag === ":favorites" ? "selected" : ""}>Favorites</option>
-            ${tags.map(t => `<option ${state.tag.toLowerCase() === t.toLowerCase() ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}
-          </select>
-        </label>
-        <label class="filter" title="Sort recipes">${icon("sort")}
-          <select id="recipe-sort" aria-label="Sort recipes">
-            ${options.map(([value, label]) => `<option value="${value}" ${sort === value ? "selected" : ""}>${label}</option>`).join("")}
-          </select>
-        </label>
-      </div>
-      <nav class="recipe-index" aria-label="Recipe list"></nav>
-      ${boot.canEdit ? `<a class="btn new-recipe" href="?new" aria-label="New recipe" title="New recipe">${icon("plus")}<span>New recipe</span></a>` : ""}
-    </aside>`;
+  ].map(([value, label]) => `<option value="${value}" ${sort === value ? "selected" : ""}>${label}</option>`).join("");
 }
 
-function recipeEntry(recipe, active) {
-  const meta = [totalTime(recipe) ? formatTime(totalTime(recipe)) : "", recipe.servings ? `Serves ${escapeHtml(recipe.servings)}` : ""];
-  return `<a class="recipe-entry" href="${escapeHtml(boardUrl(state, recipe.slug))}" ${active ? 'aria-current="page"' : ""}>
-    <span class="card-image">${imageMarkup(recipe, "lazy", "54px")}</span>
-    <span><strong>${escapeHtml(recipe.title)}</strong><small>${meta.filter(Boolean).join(" &nbsp;·&nbsp; ")}</small></span>
-  </a>`;
-}
-
-// Only scroll the list. Resizing or switching themes must not move the reader.
-function revealSelection() {
-  const entry = app.querySelector(".recipe-entry[aria-current]");
-  if (!entry) return;
-  const list = entry.parentElement;
-  const box = list.getBoundingClientRect();
-  const item = entry.getBoundingClientRect();
-  if (compact.matches) {
-    // Match the strip's start snap point so it doesn't snap back to the previous item.
-    if (item.left < box.left || item.right > box.right) list.scrollLeft += item.left - box.left;
-  } else {
-    list.scrollTop += Math.min(0, item.top - box.top) + Math.max(0, item.bottom - box.bottom);
-  }
-}
-
-function renderBoard(slug) {
-  const previous = app.querySelector(".recipe-index");
-  const left = previous?.scrollLeft || 0;
-  const top = previous?.scrollTop || 0;
-  app.innerHTML = `<div class="cookbook">${recipeIndex()}<main class="reader" id="reader"></main></div>`;
-  renderResults(slug);
-  const index = app.querySelector(".recipe-index");
-  index.scrollTo(left, top);
-  revealSelection();
-
+function bindFilters(update) {
   const search = document.getElementById("recipe-search");
   const tag = document.getElementById("recipe-tag");
   const sort = document.getElementById("recipe-sort");
-  function update() {
-    history.replaceState({ scroll: 0 }, "", boardUrl(state));
-    rememberBoard();
-    renderResults();
-    index.scrollTo(0, 0);
-  }
   search.addEventListener("input", () => {
     state.query = search.value;
     update();
@@ -431,25 +407,205 @@ function renderBoard(slug) {
   });
 }
 
-function renderResults(slug) {
-  const list = sortedRecipes(filteredRecipes());
-  const recipe = slug != null ? findRecipe(slug) : list[0];
-  const reader = document.getElementById("reader");
-  const index = app.querySelector(".recipe-index");
-  document.getElementById("library-label").textContent = state.tag === "all" ? "Recipes" : state.tag === ":favorites" ? "Favorites" : state.tag;
-  document.getElementById("recipe-count").textContent = list.length;
-  index.innerHTML = list.map(item => recipeEntry(item, item === recipe)).join("");
-  if (recipe && reader.dataset.slug === recipe.slug && reader.dataset.version === recipe.version) return;
-  teardown.forEach(fn => fn());
-  teardown = [];
-  reader.scrollTop = 0;
-  if (!recipe && slug == null) {
-    document.title = siteName;
-    delete reader.dataset.slug;
-    reader.innerHTML = emptyBoard();
+function surprise() {
+  const pool = filteredRecipes();
+  openLucky(pool.length ? pool : state.recipes, (recipe) => boardUrl(state, recipe.slug));
+}
+
+function recipeMeta(recipe) {
+  return [
+    totalTime(recipe) ? formatTime(totalTime(recipe)) : "",
+    recipe.servings ? `Serves ${escapeHtml(recipe.servings)}` : ""
+  ].filter(Boolean).join(" &nbsp;·&nbsp; ");
+}
+
+function renderBoard(slug) {
+  if (slug == null) renderBrowse();
+  else renderSplit(slug);
+}
+
+// ---------- Browser: every recipe, as a grid of photos ----------
+
+function recipeCard(recipe) {
+  const meta = recipeMeta(recipe);
+  const rating = Number(recipe.rating) || 0;
+  const badge = rating >= 6
+    ? `<span class="rating-badge is-special" role="img" aria-label="Rare special: better than five stars">✦ <b>★</b></span>`
+    : rating > 0 ? `<span class="rating-badge" role="img" aria-label="${rating} out of 5 stars">${rating} <b>★</b></span>` : "";
+  return `
+    <a class="recipe-card" data-slug="${escapeHtml(recipe.slug)}">
+      <span class="card-image">${imageMarkup(recipe, "lazy", cardSizes)}</span>
+      <span class="card-copy"><strong>${escapeHtml(recipe.title)}</strong>${meta ? `<small>${meta}</small>` : ""}</span>
+      ${badge}
+      ${isFavorite(recipe) ? `<span class="favorite-badge" role="img" aria-label="Favorite">${icon("heart")}</span>` : ""}
+    </a>`;
+}
+
+function renderBrowse() {
+  document.title = siteName;
+  if (!state.recipes.length) {
+    app.innerHTML = `<main class="browse">${emptyBoard()}</main>`;
     return;
   }
+  app.innerHTML = `
+    <main class="browse">
+      <h1 class="visually-hidden">Recipes</h1>
+      <div class="browse-bar no-print">
+        ${searchField()}
+        <label class="select">${icon("tag")}<select id="recipe-tag" aria-label="Filter by tag">${tagOptions()}</select>${icon("expand")}</label>
+        <label class="select">${icon("sort")}<select id="recipe-sort" aria-label="Sort recipes">${sortOptions()}</select>${icon("expand")}</label>
+        <button class="btn surprise" type="button" data-lucky aria-label="Surprise me" title="Pick a random recipe">${icon("dice")}<span>Surprise me</span></button>
+        ${boot.canEdit ? `<a class="btn primary new-recipe" href="?new" aria-label="New recipe" title="New recipe">${icon("plus")}<span>New recipe</span></a>` : ""}
+      </div>
+      <div class="browse-status no-print"><span id="recipe-count" aria-live="polite"></span><a id="clear-filters">Clear filters</a></div>
+      <section class="recipe-grid" aria-label="Recipes"></section>
+      <div id="browse-empty"></div>
+    </main>`;
+
+  const browse = app.querySelector(".browse");
+  const grid = browse.querySelector(".recipe-grid");
+  // Cards are kept while filtering, so photos don't flicker as people type.
+  const cards = new Map();
+  grid.innerHTML = state.recipes.map(recipeCard).join("");
+  grid.querySelectorAll(".recipe-card").forEach((card) => cards.set(card.dataset.slug, card));
+
+  function draw() {
+    const list = sortedRecipes(filteredRecipes());
+    const total = state.recipes.length;
+    const filtered = Boolean(state.query.trim()) || state.tag !== "all";
+    grid.replaceChildren(...list.map((recipe) => {
+      const card = cards.get(recipe.slug);
+      card.setAttribute("href", boardUrl(state, recipe.slug));
+      return card;
+    }));
+    document.getElementById("recipe-count").textContent = `${filtered ? `${list.length} of ` : ""}${total} recipe${total === 1 ? "" : "s"}`;
+    const clear = document.getElementById("clear-filters");
+    clear.hidden = !filtered;
+    clear.setAttribute("href", boardUrl({ sortKey: state.sortKey, sortDir: state.sortDir }));
+    document.getElementById("recipe-tag").closest(".select").classList.toggle("is-active", state.tag !== "all");
+    document.getElementById("browse-empty").innerHTML = list.length ? "" : emptyBoard();
+  }
+
+  draw();
+  browse.querySelector("[data-lucky]").addEventListener("click", surprise);
+  bindFilters(() => {
+    history.replaceState({ scroll: 0 }, "", boardUrl(state));
+    rememberBoard();
+    draw();
+    // The bar is sticky: show the new results from their start.
+    if (window.scrollY > browse.offsetTop) window.scrollTo({ top: browse.offsetTop, behavior: "instant" });
+  });
+}
+
+// ---------- Open recipe: the reader, with the recipe list beside it ----------
+
+function backLabel() {
+  if (state.query.trim()) return "Search results";
+  if (state.tag === ":favorites") return "Favorites";
+  return state.tag === "all" ? "All recipes" : state.tag;
+}
+
+function backLink(className) {
+  return `<a class="all-recipes ${className}" href="${escapeHtml(boardUrl(state))}">${icon("back")}<span>${escapeHtml(backLabel())}</span></a>`;
+}
+
+// The sidebar has a button to hide it, the recipe toolbar one to bring it back.
+function sidebarButton(show) {
+  const label = show ? "Show sidebar" : "Hide sidebar";
+  return `<button class="icon-btn ${show ? "show-sidebar" : "hide-sidebar"}" type="button" data-sidebar="${show ? "show" : "hide"}" aria-controls="library" aria-expanded="${!show}" aria-label="${label}" title="${label}">${icon("sidebar")}</button>`;
+}
+
+function setSidebar(show) {
+  storageSet("cookme:sidebar-hidden", show ? null : true);
+  app.querySelector(".cookbook").classList.toggle("sidebar-hidden", !show);
+  if (show) centreSelection();
+}
+
+function recipeIndex() {
+  return `
+    <aside class="library no-print" id="library" aria-label="Recipes">
+      <div class="library-head">
+        ${backLink("library-back")}
+        ${sidebarButton(false)}
+      </div>
+      ${searchField()}
+      <div class="library-tools">
+        <strong id="library-label"></strong>
+        <span id="recipe-count" aria-live="polite"></span>
+        <label class="filter" title="Filter by tag">${icon("tag")}
+          <select id="recipe-tag" aria-label="Filter by tag">${tagOptions()}</select>
+        </label>
+        <label class="filter" title="Sort recipes">${icon("sort")}
+          <select id="recipe-sort" aria-label="Sort recipes">${sortOptions()}</select>
+        </label>
+      </div>
+      <nav class="recipe-index" aria-label="Recipe list"></nav>
+      ${boot.canEdit ? `<a class="btn new-recipe" href="?new" aria-label="New recipe" title="New recipe">${icon("plus")}<span>New recipe</span></a>` : ""}
+    </aside>`;
+}
+
+function recipeEntry(recipe, active) {
+  return `<a class="recipe-entry" href="${escapeHtml(boardUrl(state, recipe.slug))}" ${active ? 'aria-current="page"' : ""}>
+    <span class="card-image">${imageMarkup(recipe, "lazy", "54px")}</span>
+    <span><strong>${escapeHtml(recipe.title)}</strong><small>${recipeMeta(recipe)}</small></span>
+  </a>`;
+}
+
+// Only scroll the list. Resizing or switching themes must not move the reader.
+function revealSelection() {
+  const entry = app.querySelector(".recipe-entry[aria-current]");
+  if (!entry) return;
+  const list = entry.parentElement;
+  const box = list.getBoundingClientRect();
+  const item = entry.getBoundingClientRect();
+  list.scrollTop += Math.min(0, item.top - box.top) + Math.max(0, item.bottom - box.bottom);
+}
+
+function centreSelection() {
+  const index = app.querySelector(".recipe-index");
+  const entry = index.querySelector("[aria-current]");
+  if (entry) index.scrollTop = entry.offsetTop - index.offsetTop - (index.clientHeight - entry.offsetHeight) / 2;
+}
+
+function renderSplit(slug) {
+  const recipe = findRecipe(slug);
+  const top = app.querySelector(".recipe-index")?.scrollTop;
+  // The button to bring the sidebar back is in the recipe's toolbar.
+  const hidden = recipe && storageGet("cookme:sidebar-hidden") === true;
+  state.opened = slug;
+  app.innerHTML = `<div class="cookbook ${hidden ? "sidebar-hidden" : ""}">${recipeIndex()}<main class="reader" id="reader"></main></div>`;
+  renderIndex(slug);
+  // Coming from the browser, start with the open recipe mid-list.
+  if (top === undefined) centreSelection();
+  else app.querySelector(".recipe-index").scrollTop = top;
+  revealSelection();
   renderRecipe(recipe);
+
+  app.querySelectorAll("[data-sidebar]").forEach((button) => button.addEventListener("click", () => {
+    const show = button.dataset.sidebar === "show";
+    setSidebar(show);
+    // The button just pressed is gone, so move on to its counterpart.
+    app.querySelector(`[data-sidebar="${show ? "hide" : "show"}"]`).focus({ preventScroll: true });
+  }));
+  bindFilters(() => {
+    // Filtering the list leaves the open recipe alone.
+    history.replaceState(history.state, "", boardUrl(state, slug));
+    rememberBoard();
+    renderIndex(slug);
+    app.querySelector(".recipe-index").scrollTo(0, 0);
+  });
+}
+
+function renderIndex(slug) {
+  const list = sortedRecipes(filteredRecipes());
+  document.getElementById("library-label").textContent = state.tag === "all" ? "Recipes" : state.tag === ":favorites" ? "Favorites" : state.tag;
+  document.getElementById("recipe-count").textContent = list.length;
+  app.querySelectorAll(".all-recipes").forEach((link) => {
+    link.setAttribute("href", boardUrl(state));
+    link.querySelector("span").textContent = backLabel();
+  });
+  app.querySelector(".recipe-index").innerHTML = list.map((item) => recipeEntry(item, item.slug === slug)).join("") ||
+    `<p class="index-empty">No recipes match.</p>`;
 }
 
 document.addEventListener("keydown", event => {
@@ -458,6 +614,7 @@ document.addEventListener("keydown", event => {
   const search = document.getElementById("recipe-search");
   if (search) {
     event.preventDefault();
+    if (search.closest(".sidebar-hidden")) setSidebar(true);
     search.focus();
   }
 });
@@ -496,9 +653,11 @@ function groupsMarkup(groups, renderItem) {
 function recipeToolbar(recipe) {
   return `
     <nav class="recipe-toolbar" aria-label="Recipe actions">
+      ${sidebarButton(true)}
+      ${backLink("toolbar-back")}
       <span class="overview">${icon("book")} Recipe overview</span>
       <span class="spacer"></span>
-      <button class="btn surprise" type="button" id="lucky-recipes" aria-label="Surprise me" title="Pick a random recipe">${icon("dice")}<span>Surprise me</span></button>
+      <button class="btn surprise" type="button" data-lucky aria-label="Surprise me" title="Pick a random recipe">${icon("dice")}<span>Surprise me</span></button>
       <button class="icon-btn" type="button" id="favorite" aria-pressed="${isFavorite(recipe)}" aria-label="Favorite" title="Favorite on this device">${icon("heart")}</button>
       ${boot.getme ? `<button class="icon-btn" type="button" id="send-getme" aria-label="Add to getme" title="Add to getme">${icon("cart")}</button>` : ""}
       ${"wakeLock" in navigator ? `<button class="icon-btn" type="button" id="wake-lock" aria-pressed="false" aria-label="Keep screen on" title="Keep screen on">${icon("sun")}</button>` : ""}
@@ -506,6 +665,7 @@ function recipeToolbar(recipe) {
       <div class="popover-anchor">
         <button class="icon-btn" type="button" data-popover aria-controls="recipe-menu" aria-expanded="false" aria-label="More" title="More">${icon("more")}</button>
         <div class="popover" id="recipe-menu" hidden>
+          <button class="menu-item menu-surprise" type="button" data-lucky>${icon("dice")} Surprise me</button>
           <button class="menu-item" type="button" id="print-recipe">${icon("print")} Print</button>
           <a class="menu-item" href="recipes/${encodeURIComponent(recipe.slug)}.md" target="_blank" rel="noopener">${icon("file")} View Markdown</a>
           ${boot.canEdit ? `<hr><button class="menu-item danger" type="button" id="delete-recipe">${icon("trash")} Delete recipe</button>` : ""}
@@ -527,11 +687,9 @@ function renderRecipe(recipe) {
   if (!recipe) {
     document.title = `Recipe not found · ${siteName}`;
     reader.innerHTML = `<section class="empty-state"><h2>Recipe not found</h2><p>It may have been renamed or deleted.</p>
-      <a href="./">Show all recipes</a></section>`;
+      <div class="btn-row"><a class="btn" href="./">Show all recipes</a></div></section>`;
     return;
   }
-  reader.dataset.slug = recipe.slug;
-  reader.dataset.version = recipe.version;
   document.title = `${recipe.title} · ${siteName}`;
   const progress = storageGet(progressKey(recipe.slug), { i: [], d: [] });
   const ingredientGroups = groupsMarkup(recipe.ingredients, (item, index) => `
@@ -627,19 +785,17 @@ function startCooking(recipe) {
 
 function bindRecipe(recipe, progress) {
   document.getElementById("start-cooking")?.addEventListener("click", () => startCooking(recipe));
-  document.getElementById("lucky-recipes").addEventListener("click", () => {
-    const pool = filteredRecipes();
-    openLucky(pool.length ? pool : state.recipes);
-  });
+  app.querySelectorAll("#reader [data-lucky]").forEach((button) => button.addEventListener("click", () => {
+    closePopovers();
+    surprise();
+  }));
   const favorite = document.getElementById("favorite");
   favorite.addEventListener("click", () => {
     const on = !isFavorite(recipe);
     storageSet(`cookme:favorite:${recipe.slug}`, on || null);
     favorite.setAttribute("aria-pressed", String(on));
-    if (state.tag === ":favorites") {
-      history.replaceState(history.state, "", boardUrl(state));
-      renderResults();
-    }
+    document.getElementById("recipe-tag").innerHTML = tagOptions();
+    if (state.tag === ":favorites") renderIndex(recipe.slug);
   });
   const reset = document.getElementById("reset-progress");
   const save = () => {

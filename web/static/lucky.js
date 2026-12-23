@@ -52,10 +52,10 @@ function animate(element, keyframes, options) {
   return element.animate(keyframes, options).finished.catch(() => {});
 }
 
-function card(recipe, index, isWinner) {
+function card(recipe, index, isWinner, link) {
   const tier = rarity(recipe);
   return `
-    <a class="lucky-card${isWinner ? " is-winner" : ""}" href="${recipeUrl(recipe)}" ${isWinner ? "data-winning-card" : `tabindex="-1" aria-hidden="true"`} data-rarity="${escapeHtml(tier.name)}" style="--delay-index: ${index}; --rarity-color: ${tier.color}">
+    <a class="lucky-card${isWinner ? " is-winner" : ""}" href="${escapeHtml(link(recipe))}" ${isWinner ? "data-winning-card" : `tabindex="-1" aria-hidden="true"`} data-rarity="${escapeHtml(tier.name)}" style="--delay-index: ${index}; --rarity-color: ${tier.color}">
       <span class="lucky-card-image">${imageMarkup(recipe, "lazy", "240px")}</span>
       <strong>${escapeHtml(recipe.title)}</strong>
       <span class="lucky-card-aura" aria-hidden="true"></span>
@@ -95,7 +95,8 @@ function playReveal(winningCard) {
   ]);
 }
 
-export function openLucky(recipes) {
+// link gives a recipe's address, so the pick can keep the current filters.
+export function openLucky(recipes, link = recipeUrl) {
   closeLucky();
   if (!recipes.length) return;
   opener = document.activeElement;
@@ -131,8 +132,8 @@ export function openLucky(recipes) {
   document.addEventListener("keydown", overlay.closeOnEscape);
   document.body.classList.add("modal-open");
   overlay.querySelector("[data-lucky-close]").focus();
-  document.getElementById("spin-again").addEventListener("click", () => spin(recipes));
-  window.requestAnimationFrame(() => spin(recipes));
+  document.getElementById("spin-again").addEventListener("click", () => spin(recipes, link));
+  window.requestAnimationFrame(() => spin(recipes, link));
 }
 
 export function closeLucky() {
@@ -146,7 +147,7 @@ export function closeLucky() {
   opener = null;
 }
 
-function spin(recipes) {
+function spin(recipes, link) {
   const overlay = document.querySelector("[data-lucky-overlay]");
   const track = document.getElementById("lucky-reel-track");
   const viewport = overlay?.querySelector(".lucky-reel-viewport");
@@ -168,7 +169,7 @@ function spin(recipes) {
 
   track.style.setProperty("transition", "none");
   track.style.transform = "translateX(0)";
-  track.innerHTML = reel.map((recipe, index) => card(recipe, index, index === winnerIndex)).join("");
+  track.innerHTML = reel.map((recipe, index) => card(recipe, index, index === winnerIndex, link)).join("");
 
   const duration = reducedMotion() ? 600 : SPIN_DURATION;
   spinTimer = window.setTimeout(() => {
@@ -189,7 +190,7 @@ function spin(recipes) {
       if (!overlay.classList.contains("is-spinning")) return;
       overlay.classList.remove("is-spinning");
       overlay.classList.add("is-revealing");
-      result.href = recipeUrl(winner);
+      result.href = link(winner);
       result.textContent = `Open ${winner.title}`;
       winning.removeAttribute("tabindex");
       winning.removeAttribute("aria-hidden");
